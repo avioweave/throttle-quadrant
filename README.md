@@ -1,0 +1,415 @@
+# AvioWeave Throttle Quadrant
+
+AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based flight simulator peripherals. AvioWeave
+is a collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
+cross-platform cockpit integration without manufacturer-specific desktop software.
+
+This library talks to a USB throttle quadrant straight from a web page: it reads the six levers, the autopilot
+buttons, the rotary selector and knob, the gear lever, the flaps lever, the trim wheel and the seven toggle switches,
+and it sets the eight autopilot button lights, the three gear lights and the fourteen warning lights of the
+annunciator panel. Plain JavaScript modules (WebHID, with a Gamepad API fallback), no dependencies, no build step.
+
+Works with the **Honeycomb Bravo Throttle Quadrant**, USB id `294B:1901`. Not made, endorsed or supported by
+Honeycomb; the name is used only to say which hardware this talks to.
+
+> Status: 0.1.0. Built from published documentation and tested against pretend (mock) quadrants only. **Not yet
+> tested on real hardware** (see Tested hardware). The light layout is documented by three permissively licensed
+> projects that agree; the input side reads the device's own HID description, so it does not depend on guessed bytes.
+
+## What the quadrant is
+
+A throttle quadrant is the box of levers and switches that sits next to a pilot's knee (or between the two pilots)
+in a real airplane. This one adds an autopilot panel and a strip of warning lights on top. To the computer it is a
+simple input and output device: it reports raw positions (how far each lever is pushed, which buttons are held, which
+way each switch points), and it lights exactly the lights the computer tells it to. It knows nothing about engines,
+landing gear or autopilots. Your page holds the airplane (or anything else) and decides what the levers and lights
+mean; the demo's pretend airplane is one example.
+
+This is what publicly available documentation and permissively licensed open-source projects show (see Sources).
+We did not and will not reverse engineer the manufacturer's driver or software.
+
+### A tour of the controls, for people who have never flown
+
+Every part has a plain job. Here is what each one does in a real airplane, and what the library reports for it.
+
+**The six levers.** They slide forward (away from you) and back. Each one is an analog axis: the library reports
+it as a number from 0 to 1. Honeycomb's product page says the quadrant comes with two sets of lever handles, one for
+general aviation (small propeller airplanes) and one for airliners ("commercial"), and that the levers cover "flaps,
+spoilers and thrust reverser for single to four-engine aircraft". Which handle you put on which lever is up to you. The usual
+meanings:
+
+- **Throttle** (black handle in small airplanes): engine power. Forward = more power, back = idle.
+- **Propeller** (blue): how fast the propeller (and engine) may turn. Forward = fast, for takeoff and climbing;
+  back a little = slower and quieter for cruising.
+- **Mixture** (red): how much fuel goes in with the air. Forward = rich (full fuel). All the way back = "idle
+  cut-off", which starves and stops the engine; that is how you switch off a piston engine.
+- **Speed brake / spoilers** (airliners): panels on top of the wing that pop up to spoil lift and slow down.
+- **Detent:** each lever has a notch near its back end. Pulling a lever back past that notch presses an extra
+  button. In airliners, pulling the thrust levers into that zone selects **reverse thrust**, which pushes air
+  forward to slow the airplane after landing. The library reports this as a `detent` event.
+- **Buttons on the handles:** some handles carry a button. In airliners the red one is **TOGA** (Take-Off / Go-
+  Around: full power for takeoff or for aborting a landing); the commercial handles also have small **reverser**
+  levers you lift. The sources disagree on which button number belongs to which handle (see the protocol section),
+  so the library names them neutrally: `LEVER1_A`, `LEVER3_B` and so on.
+
+**The autopilot panel** (top row). An autopilot flies the airplane for you; these buttons tell it what to hold.
+Each button has a light that the computer turns on when that mode is active.
+
+- **AUTO PILOT** (`AUTOPILOT`): the master switch. Nothing else is flown automatically until this is on.
+- **HDG** (heading): fly toward a compass direction you dial in.
+- **NAV** (navigation): follow a radio beacon or a GPS route.
+- **APR** (approach): follow the guidance down to a runway.
+- **REV** (reverse, also called back course): follow an approach signal from the "wrong" end of a runway.
+- **ALT** (altitude): hold the current height.
+- **VS** (vertical speed): climb or descend at a set rate, in feet per minute.
+- **IAS** (indicated airspeed): hold a set speed, in knots.
+- **The rotary selector** (`selector`): points at IAS, CRS (course), HDG, VS or ALT, and chooses which number the
+  knob changes.
+- **The knob** (`knob`): one event per click, +1 clockwise, -1 counter-clockwise.
+
+**The gear lever and its three lights.** Many airplanes fold their wheels ("landing gear") into the body after
+takeoff. Lever up = wheels up, lever down = wheels down. The three lights (left wheel, nose wheel, right wheel) show
+**green** for down and locked, **red** while the wheel is moving, and **off** when it is up and stowed. The lights
+do not follow the lever by themselves: your page decides, so it can show the gear taking a few seconds to move.
+
+**The flaps lever.** Flaps are panels on the back of the wing that slide out to let the airplane fly slower for
+landing. This lever springs back to the middle: push it down to add one notch of flaps, up to take one away. The
+library reports `up`, `down` and `center`.
+
+**The trim wheel.** Trim takes the pressure off the controls so the airplane holds its nose where you want it
+without you pushing. One event per click: +1 nose up, -1 nose down.
+
+**The seven toggle switches.** Plain up/down switches, numbered 1 to 7 (we expect left to right; step 8 of the
+hands-on test checks it), for anything you like:
+lights, fuel pump, battery. The library reports each one as `up` or `down`.
+
+**The annunciator panel** (14 warning lights). "Annunciator" just means "announcer": each light announces one
+problem or state so the pilot does not have to read every gauge. In real airplanes red means act now, amber means
+pay attention. The library can switch each one on or off:
+
+| Light | What it would mean in a real airplane |
+| --- | --- |
+| MASTER WARNING | Something serious is wrong somewhere; look at the other lights. Red. |
+| ENGINE FIRE | A fire detector on an engine has triggered. Red. |
+| LOW OIL PRESSURE | The engine's oil pump is not pushing enough oil. Normal when the engine is stopped. |
+| LOW FUEL PRESSURE | Fuel is not reaching the engine with enough pressure. |
+| ANTI ICE | The ice protection (heated or de-iced wing, propeller, sensors) is switched on. |
+| STARTER ENGAGED | The electric starter motor is turning the engine. Should go out once the engine runs. |
+| APU | The auxiliary power unit (a small extra engine in airliners that powers the airplane on the ground) is running. |
+| MASTER CAUTION | Something needs attention; look at the amber lights. |
+| VACUUM | The engine-driven vacuum pump that spins some flight instruments' gyroscopes is low. Normal with the engine off. |
+| LOW HYD PRESSURE | The hydraulic system (which moves gear, flaps or brakes in bigger airplanes) has lost pressure. |
+| AUX FUEL PUMP | The electric backup ("auxiliary") fuel pump is switched on. |
+| PARKING BRAKE | The parking brake is set; don't try to taxi. |
+| LOW VOLTS | The electrical system is running on battery alone (alternator not charging). Normal with the engine off. |
+| DOOR | A door is not closed and locked. |
+
+## About the name
+
+Avio represents aviation, while Weave represents both the World Wide Web and the interconnection of individual
+cockpit components into a unified experience.
+
+## Tested hardware
+
+Written for the Honeycomb Bravo Throttle Quadrant (Honeycomb's product page lists SKU **HC003042**; the model on
+the unit's label has not been checked yet), USB vendor `0x294B`, product `0x1901`. The smaller "Bravo Lite" (gear
+lights only) is a different product and is not covered.
+
+| System | Status |
+| --- | --- |
+| macOS + Chrome | **Not yet tested on real hardware.** |
+| Windows + Chrome/Edge | Not yet tested on real hardware. |
+| Linux + Chrome (udev rule) | Not yet tested on real hardware. |
+
+### Hands-on test (for the first time on real hardware)
+
+Quit any simulator and Honeycomb software first, so nothing else drives the lights.
+
+1. Serve the repo (`python3 -m http.server 8000`) and open `http://localhost:8000/` in Chrome.
+2. Click **Connect quadrant**. The chooser should list the quadrant; pick it. A card appears, and the log shows a
+   line like `open: … reports: 48 buttons, 6 axes; light report 4 bytes`. Write down those numbers.
+3. Before touching anything: does the picture already show the selector, the gear lever and the seven switches in
+   the right places? (Tells us whether the quadrant sends a report as soon as it is opened.)
+4. Click **Light test**. All 8 autopilot lights, all 14 annunciator lights and the 3 gear lights (green) should
+   light for 3 seconds, then go dark.
+5. Move levers 1 to 6, one at a time, all the way. The same lever should move in the picture, reading 100% when
+   pushed forward. If a different lever moves, open **Lever setup**, click **Teach** for that lever and move it;
+   write down which axis it picked. If it reads 0% forward, tick **Flip**.
+6. Pull each lever back past its notch. Its DETENT box should turn yellow.
+7. Press every autopilot button; turn the selector through IAS, CRS, HDG, VS, ALT; turn the knob a few clicks each
+   way (one log line per click?); roll the trim wheel both ways (forward should say nose down); push the flaps lever
+   up and down; move the gear lever up and down.
+8. Flip each of the seven switches, left to right. The same switch should flip in the picture, and the "Buttons
+   held" line should change.
+9. Press the buttons on the lever handles you have fitted and write down the numbers the "Buttons held" line shows.
+10. Fly the pretend airplane: switch 1 (BATTERY) up lights LOW OIL PRESSURE, LOW VOLTS, VACUUM, LOW FUEL PRESSURE,
+    MASTER CAUTION, PARKING BRAKE and three green gear lights; hold switch 3 (STARTER) up until the engine runs and
+    those warnings go out; switch 5 down, gear lever up: gear lights red for 3 seconds, then dark.
+11. Reload the page: the quadrant should come back without a click. Then click **Disconnect & forget** and reload:
+    Connect is needed again.
+12. Click **Forget all quadrants**, reload, click **Use as game controller instead** and move a lever. A card
+    marked "(game controller)" should appear; levers and autopilot buttons work, switches show unknown (expected).
+13. Send back the log lines, the numbers from steps 2, 5 and 9, and anything that did not match.
+
+## Try the demo
+
+Open `index.html` through any web server (static files, relative paths):
+
+```sh
+python3 -m http.server 8000     # then open http://localhost:8000/
+```
+
+The page flies a tiny pretend single-engine airplane. Lever 1 is the throttle, lever 2 the propeller, lever 3 the
+mixture. Switch 1 is the BATTERY (no battery, no lights, like a real cockpit), 2 the FUEL PUMP, 3 the STARTER,
+4 ANTI ICE, 5 the PARKING BRAKE, 6 the DOOR and 7 a LIGHT TEST. The warning lights follow the pretend airplane: with
+the engine stopped, LOW OIL PRESSURE, LOW VOLTS and VACUUM are lit, and they go out once it runs. The gear lights go
+red while the gear moves. The autopilot buttons switch their own lights, and the knob changes the number the
+selector points at.
+
+Without a quadrant the page shows a **pretend quadrant** you can click (buttons, selector labels, the two halves of
+the knob, switches, gear lever, flaps lever, DETENT boxes, trim wheel) and whose levers you can drag. Add `?mock=1`
+to the address for a pretend quadrant behind the Connect button (`&quadrants=2` for two): the same code path as a
+real quadrant.
+
+## Connect, read the levers, set the lights
+
+```js
+import { ThrottleQuadrants } from './src/index.js';
+
+const quadrants = new ThrottleQuadrants();
+connectButton.onclick = async () => {                 // browsers only show a chooser after a click
+  const q = await quadrants.connect();                // pick the quadrant in Chrome's window
+  q.addEventListener('lever', (e) => console.log(e.detail.lever, e.detail.value));          // 1, 0.42
+  q.addEventListener('button', (e) => console.log(e.detail.control, e.detail.pressed));     // 'HDG', true
+  q.addEventListener('gear', (e) => console.log(e.detail.position));                         // 'up'
+  q.addEventListener('switch', (e) => console.log(e.detail.switch, e.detail.position));     // 3, 'up'
+  q.setLights({ AUTOPILOT: true, LOW_VOLTS: true });  // lights not listed keep their state
+  q.setGear({ left: 'green', nose: 'green', right: 'red' });
+};
+quadrants.reconnect();                                // next visit: reopens allowed quadrants, no clicks at all
+```
+
+## API in short
+
+- `new ThrottleQuadrants(options)`: finds quadrants. Options: `levers` (which axis each lever is), `invert` (flip a
+  lever), `leverStep` (smallest change that sends a `lever` event, default 0.002), `hid`, `gamepads` (tests).
+  - `connect()` → a `ThrottleQuadrant` (shows the chooser; call it from a click)
+  - `reconnect()` reopens every quadrant the site is already allowed to use (also happens by itself when an allowed
+    quadrant is plugged back in)
+  - `useGamepad()` / `stopGamepad()`: the fallback without WebHID (see below)
+  - `forget(quadrant)` / `forgetAll()` disconnect and drop the browser's permission, so the chooser shows again
+  - `quadrants` lists the open quadrants; events `connect`, `disconnect`, `error`
+  - `ThrottleQuadrants.support()` → `{ hid, gamepad, secure }`
+- `ThrottleQuadrant`: one physical quadrant.
+  - `id` (`quadrant 1` …), `number`, `source` (`'hid'` or `'gamepad'`), `canLight`
+  - events `lever` `{lever, value}`, `detent` `{lever, past}`, `button` `{control, number, pressed}` (every button,
+    named as in the table below), `selector` `{mode}`, `knob` `{delta}`, `trim` `{delta}`, `flaps` `{position}`,
+    `gear` `{position}`, `switch` `{switch, position}`, `input` (every report), `disconnect`, `error`, `log`
+  - `state`: `{ levers, axes, pressed, buttons, selector, gear, flaps, switches, pastDetent }`
+  - `setLight(name, on)`, `setLights({...})`, `setGear({left, nose, right})` with `'green' | 'red' | 'off' | 'amber'`,
+    `clear()`, `identify(ms = 3000)` (every light on, gear lights green), `shown` (the lights the quadrant last accepted, for mirrors)
+  - `setLeverAxis(lever, axis, invert)`, `learnLever(lever)` (resolves with the axis that moves)
+  - `close()`, `forget()`, `userData` (free space for your app)
+- Calling `setLights()` every frame is fine: one report travels at a time, the newest values win, and a report
+  identical to the last one is not sent again. An unknown light name throws at once.
+- `createMockQuadrants(n, opts)`: pretend quadrants for tests (`setLever`, `axis`, `press`, `release`, `click`,
+  `hold`, `detent`, `setSelector`, `turnKnob`, `trim`, `flaps`, `gear`, `setSwitch`, `raw`, `lights`, `reports`,
+  `asGamepad`, `unplug`, `plugIn`).
+- Pure helpers: `buildLightReport`, `decodeLightReport`, `gearLights`, `decodeButtons`, `findMovedAxis` (protocol.js);
+  `inputLayout`, `decodeInputReport`, `featureLength` (hid-report.js); `gamepadFrame` (gamepad.js).
+
+### Lever setup
+
+Which lever moves which axis is a table you can change, because it has not been checked on a real quadrant yet:
+
+```js
+new ThrottleQuadrants({ levers: { 1: 'Y', 2: 'X', 3: 'Rz', 4: 'Ry', 5: 'Rx', 6: 'Z' }, invert: { 3: true } });
+q.setLeverAxis(4, 'Ry');            // change one later
+await q.learnLever(4);              // or let the user move lever 4 and pick the axis that moved
+```
+
+The demo's **Lever setup** table does the same with a drop-down, a Flip box and a Teach button per lever.
+
+### WebHID or Gamepad API
+
+| | WebHID (`connect()`) | Gamepad API (`useGamepad()`) |
+| --- | --- | --- |
+| Browsers | Chrome, Edge | most browsers |
+| Levers, autopilot, gear, flaps, trim, knob | yes | yes |
+| 7 toggle switches, lever 6 detent, button 48 | yes | **no**: Chrome shows at most 32 buttons per game controller |
+| Lights | yes | **no**: the Gamepad API can't send anything |
+| Permission | one chooser click, remembered | none, but the browser hides the quadrant until you touch it |
+| Knob and trim clicks | every report arrives | the page samples the state about 60 times a second, so a very short click may be missed (not yet measured on hardware) |
+
+### More than one quadrant
+
+Every quadrant is its own `ThrottleQuadrant` with its own levers, lights and events (one `connect()` click per
+quadrant). WebHID gives no serial number, so quadrants are numbered in the order they open, and `identify()` lights
+every light on one of them (gear lights green) for three seconds so you can see which is which.
+
+## Browser support
+
+| Browser | Throttle quadrant |
+| --- | --- |
+| Chrome, Edge (desktop) | yes (WebHID: everything) |
+| Opera and other Chromium browsers | usually |
+| Firefox, Safari | game controller path only (no lights, no switches); the demo's pretend quadrant always works |
+
+WebHID needs a **secure context**: `https://…` or `http://localhost`, and a click the first time (the browser asks
+which device to allow). Chrome hides HID devices whose collections it protects (keyboards, mice, security keys);
+whether it lists this quadrant has not been checked on real hardware.
+
+### macOS
+
+Nothing should need installing: the quadrant is a standard HID device, which WebHID reads through macOS's own HID
+driver. Quit simulators and other programs that set its lights first. (Not yet confirmed on real hardware.)
+
+### Windows
+
+The quadrant is a standard HID game controller, so WebHID should reach it alongside or without Honeycomb's software.
+If other software keeps setting the lights, quit it. (Not yet confirmed on real hardware.)
+
+### Linux
+
+Your user needs permission to open the device. A udev rule, for example
+`/etc/udev/rules.d/70-throttle-quadrant.rules`:
+
+```
+KERNEL=="hidraw*", ATTRS{idVendor}=="294b", ATTRS{idProduct}=="1901", MODE="0660", TAG+="uaccess"
+```
+
+then `sudo udevadm control --reload` and replug the quadrant.
+
+## If something looks wrong
+
+- A lever moves the wrong lever in the picture: use **Lever setup → Teach**, or pass `levers` (see Lever setup).
+- A lever reads 100% when pulled back: tick **Flip**, or pass `invert: { n: true }`.
+- Switches, gear and selector show "?" until moved: the quadrant may only report changes; touch each once.
+- The lights stay dark but buttons work: make sure you used **Connect** (WebHID), not the game controller path,
+  and that no other program is setting the lights; then try unplugging the quadrant for a moment.
+- Listen to the `input` event (or read the demo's "Axes / Buttons held" line) to see every raw report while testing.
+
+## How it works (protocol)
+
+The quadrant is one USB HID device, vendor `0x294B`, product `0x1901` (OpenFlight also lists `0x04D8:0xE6D5` for
+early units; the library's chooser filter includes it).
+
+**Input** (quadrant → computer). Rather than trusting a guessed byte layout, the library reads the device's own HID
+report descriptor (WebHID's `device.collections`) and decodes every report from it: button usages become button
+numbers, Generic Desktop usages X, Y, Z, Rx, Ry, Rz become named axes, scaled to 0-1 by their logical range. This is
+the standard USB HID format, not something specific to this product. Source key: **S** = Sporty's setup sheet,
+**R** = RoystonS' control notes, **O** = OpenFlight. Button numbers start at 1 (Gamepad API index = number - 1).
+
+| Button | Library name | Meaning | Sources |
+| --- | --- | --- | --- |
+| 1-7 | `HDG` `NAV` `APR` `REV` `ALT` `VS` `IAS` | autopilot mode buttons (held while pressed) | S, R, O agree |
+| 8 | `AUTOPILOT` | AUTO PILOT master button | S, R, O agree |
+| 9-12 | `LEVER2_A` … `LEVER5_A` | a button on the handle of lever 2-5 | S: "TOGA button"; R: "go-around button (GA handles) / reverser lever (commercial handles)"; O: "reverse handle" |
+| 13 / 14 | `KNOB_UP` / `KNOB_DOWN` | knob one click clockwise / counter-clockwise | S, R, O agree |
+| 15 / 16 | `FLAPS_DOWN` / `FLAPS_UP` | flaps lever held down / up (springs back) | S, R, O agree |
+| 17-21 | `SELECT_IAS` `SELECT_CRS` `SELECT_HDG` `SELECT_VS` `SELECT_ALT` | selector position (held while it rests there) | S, R, O agree |
+| 22 / 23 | `TRIM_DOWN` / `TRIM_UP` | trim wheel one click nose down / nose up | S, R, O agree (R: forward = down) |
+| 24-28 | `LEVER1_DETENT` … `LEVER5_DETENT` | lever 1-5 pulled back past its detent (held) | S: "detent"; R: "beyond the flight detent"; O: "reverse zone" (same thing) |
+| 29 | `LEVER1_A` | lever 1 handle button | S: "lever 1 TOGA"; R: "lever 1 A **and** lever 2 B"; O: "lever 1 reverse handle / 2nd function" |
+| 30 | `LEVER3_B` | second button on lever 3 | S: "commercial lever TOGA"; R: "lever 3 B"; O: "2nd function" |
+| 31 / 32 | `GEAR_UP` / `GEAR_DOWN` | gear lever position (held) | S, R, O agree |
+| 33 | `LEVER6_DETENT` | lever 6 past its detent | S, R, O agree |
+| 34-47 | `SWITCH1_UP`, `SWITCH1_DOWN` … `SWITCH7_DOWN` | toggle switch n up = 32 + 2n, down = 33 + 2n (held) | S, R, O agree; danderio's MIT script shows the same bits |
+| 48 | `LEVER4_B` | second button on lever 4 | S: "commercial lever TOGA"; R: "lever 4 B"; O: "2nd function" |
+
+| Lever | Default axis | Sources |
+| --- | --- | --- |
+| 1 | Y | R: "L-Axis Y"; S lists it as X-Plane axis 1 |
+| 2 | X | R: "L-Axis X"; S: X-Plane axis 0 |
+| 3 | Rz | R: "R-Axis Z"; S: X-Plane axis 4 |
+| 4 | Ry | R: "R-Axis Y"; S: X-Plane axis 3 |
+| 5 | Rx | R: "R-Axis X"; S: X-Plane axis 2 |
+| 6 | Z | R: "L-Axis Z"; S: X-Plane axis 5 |
+
+MSFS's "L-Axis X/Y/Z" and "R-Axis X/Y/Z" are taken to mean HID X/Y/Z and Rx/Ry/Rz. Sporty's X-Plane numbers fit
+that if X-Plane counts X, Y, Rx, Ry, Rz, Z (our inference, not stated anywhere). OpenFlight describes 7 axes (five
+throttles, flaps, spoiler) in 12 bits but calls its own layout estimated; Honeycomb's product page says six levers.
+In the Gamepad API, Chromium puts X, Y, Z, Rx, Ry, Rz at `axes[0]` to `axes[5]` (on macOS and Windows it computes
+"usage - 0x30"; on Linux it numbers only the axes present, which is the same order when all six exist).
+
+**Output** (computer → quadrant): HID SET_REPORT, type feature, report id 0, followed by 4 data bytes.
+Every light is one bit:
+
+| Data byte | Bit 0 | Bit 1 | Bit 2 | Bit 3 | Bit 4 | Bit 5 | Bit 6 | Bit 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | HDG | NAV | APR | REV | ALT | VS | IAS | AUTO PILOT |
+| 1 | left gear green | left gear red | nose gear green | nose gear red | right gear green | right gear red | MASTER WARNING | ENGINE FIRE |
+| 2 | LOW OIL PRESSURE | LOW FUEL PRESSURE | ANTI ICE | STARTER ENGAGED | APU | MASTER CAUTION | VACUUM | LOW HYD PRESSURE |
+| 3 | AUX FUEL PUMP | PARKING BRAKE | LOW VOLTS | DOOR | (unused) | (unused) | (unused) | (unused) |
+
+The sources number these bytes 1-4 because they count the report id as byte 0. In WebHID it is
+`device.sendFeatureReport(0, fourBytes)`; the library sends as many bytes as the device's descriptor declares for
+feature report 0 (padding with zeros), and at least 4.
+
+### Where the sources agree and where they don't
+
+- **Lights:** BetterBravoLights, danderio's scripts and OpenFlight give the same 28 bits in the same 4 bytes after
+  report id 0, and RoystonS' notes match. OpenFlight calls BetterBravoLights "production-tested" and says it
+  checked its own table against it.
+- **Report length:** all three hand over report id 0 plus 4 bytes. None says what the descriptor declares, so the
+  library pads to whatever the descriptor says.
+- **Amber gear lights:** only RoystonS shows red and green lit together making amber, and he warns it might shorten
+  the lights' life. `setGear` allows `'amber'`; the demo never uses it.
+- **Handle buttons 9-12, 29, 30, 48:** the three sources describe the same buttons differently (TOGA, go-around,
+  reverser, "second function"). RoystonS' table is the most specific; the library uses neutral names until Lewis's
+  quadrant confirms which is which.
+- **Axes:** see the lever table above. OpenFlight's 7-axis estimate disagrees with the other two and with the
+  product page.
+- **Early USB ids** `04D8:E6D5`: OpenFlight only.
+
+### Not confirmed yet (needs the real quadrant)
+
+- That Chrome on macOS lists the quadrant in the WebHID chooser, and accepts the light feature report.
+- The real HID descriptor: how many buttons and axes it declares, their bit sizes, and the feature report length
+  (the demo log prints these on Connect).
+- Which axis each lever is, and whether forward reads high or low.
+- Whether the quadrant sends a report as soon as it is opened (if not, switch, gear and selector positions show
+  "?" until each is touched once).
+- What the handle buttons 9-12, 29, 30 and 48 are on each set of handles.
+- That the Gamepad API path sees the quadrant under the id `… (Vendor: 294b Product: 1901)` in Chrome.
+
+### Sources
+
+Reimplemented from the documented behavior below; no code was copied from any of them. Read on 2026-12-27.
+
+- Royston Shufflebotham, **BetterBravoLights** ([GitHub](https://github.com/RoystonS/BetterBravoLights), MIT):
+  `LightNames.cs` and `UsbLogic.cs` for the light bits and the 5-byte feature write (report id 0 + 4 bytes).
+- Danny Del Rio, **Honeycomb-Bravo-Lua_scripts** ([GitHub](https://github.com/danderio/Honeycomb-Bravo-Lua_scripts),
+  MIT): the light bits (`HoneycombBravoLEDs.lua`) and the toggle switch bits (`BravoToggles.lua`).
+- EffortlessMetrics, **OpenFlight**, crate `flight-hotas-honeycomb`
+  ([GitHub](https://github.com/EffortlessMetrics/OpenFlight), MIT OR Apache-2.0): README light table, USB ids
+  (including the early Microchip ids), and its button list in `bravo.rs`.
+- Royston Shufflebotham, **honeycomb** notes ([GitHub](https://github.com/RoystonS/honeycomb), public notes, no
+  license stated; only facts were used): `bravo-controls.md` (button numbers, lever axes, held vs. momentary
+  buttons) and `bravo-lights.md` (light addresses, amber gear lights).
+- Sporty's Pilot Shop, **"Honeycomb Bravo Throttle Quadrant Configuration for X-Plane 11"** (public PDF sheet
+  "10503", hosted by iPad Pilot News; no license stated; only facts were used): button numbers 1-48 and axes 0-5.
+- Honeycomb, [Bravo Throttle Quadrant product page](https://flyhoneycomb.com/products/bravo-throttle-quadrant):
+  six levers, 7 switches, 14 indicator lights, GA and commercial handles, TOGA lever, gear lights, SKU.
+- Chromium, `device/gamepad` (BSD-3-Clause): the 32-button limit (`kButtonsLengthCap`) and the axis order of the
+  Gamepad API.
+- USB-IF, *Device Class Definition for HID 1.11* and *HID Usage Tables*: report descriptors, usage pages.
+- Chrome for Developers, [Connecting to uncommon HID devices](https://developer.chrome.com/docs/capabilities/hid)
+  (WebHID, feature reports, protected collections).
+
+**White room.** Only public documentation and permissively licensed (MIT, BSD, Apache) projects were read. No GPL
+or LGPL source was opened (several Bravo projects are GPL-3.0 or LGPL-2.1: XHoneycombBravo, zoal-honeycomb,
+Honeycomb-Bravo-Plugin, honeycomb-xplane-linux, hcbravo; a web search summary displayed short snippets of some of
+them, which were not used). Honeycomb's own software was not downloaded, run or examined. Honeycomb did not publish a
+protocol manual that we could find.
+
+## Tests
+
+```sh
+node --test test/                 # library against the mock quadrants (no hardware, no browser)
+node test/browser-demo.mjs URL    # demo page smoke test with Playwright (clicks and drags on the pictures)
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
