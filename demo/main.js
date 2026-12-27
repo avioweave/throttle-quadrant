@@ -4,8 +4,8 @@
 //   index.html?mock=1           a pretend quadrant behind Connect (&quadrants=2 for two), clickable like the preview
 //   index.html?mock=1&real=1    the same, but its picture behaves like a REAL quadrant's (for testing that path)
 // Without any quadrant the page shows a pretend quadrant ("preview") you can click, so it works everywhere.
-import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS } from '../src/index.js';
-import { createAirplane, step, lightsFor, turnKnob, pressApButton, moveFlaps, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
+import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, GO_AROUND_BUTTONS, BUTTON_BY_NUMBER } from '../src/index.js';
+import { createAirplane, step, lightsFor, turnKnob, shownValue, pressApButton, moveFlaps, goAround, avionicsOn, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
 import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H } from './picture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,14 +18,52 @@ const plane = createAirplane();
 const support = ThrottleQuadrants.support();
 const canUseHid = !!bus || (support.hid && support.secure);
 const LEVER_COLORS = { 1: '#1b1f24', 2: '#2f6fdf', 3: '#d23b2f' };   // GA colors: black throttle, blue prop, red mixture
+const HANDLE_ORDER = [29, 9, 10, 30, 11, 48, 12];   // handle buttons, lever 1 to 5 (protocol.js HANDLE_BUTTONS)
+const GA_KEY = 'avioweave-throttle-quadrant.goAround';
+
+// ---------------------------------------------------------------- go-around button (which button numbers count)
+// Default: the first button on any handle (see GO_AROUND_BUTTONS in protocol.js). "Teach" stores one number instead.
+function loadGoAround() {
+  try { const v = JSON.parse(localStorage.getItem(GA_KEY)); if (Array.isArray(v) && v.length) return v.map(Number); } catch { /* none saved */ }
+  return [...GO_AROUND_BUTTONS];
+}
+let goAroundButtons = loadGoAround();
+let teachGoAround = null;                    // a function waiting for the next button press, while teaching
+function setGoAround(list) {
+  goAroundButtons = list;
+  try { if (list === GO_AROUND_BUTTONS) localStorage.removeItem(GA_KEY); else localStorage.setItem(GA_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+  document.querySelectorAll('.gaNumbers').forEach((el) => { el.textContent = goAroundText(); });
+}
+const goAroundText = () => goAroundButtons.map((n) => '#' + n).join(', ');
+// A button the picture does not draw on its own: the handle buttons, and any number the tables don't list
+const isOtherButton = (n) => n in HANDLE_BUTTONS || !BUTTON_BY_NUMBER[n];
+const otherName = (n) => (n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]} handle` : 'not in the tables');
+
+// One click of the autopilot knob: turn the knob in the picture, light DEC or INC, change the selected number, log it
+function knobClick(q, label, delta, suffix = '') {
+  q.userData.knobTurns += delta;
+  q.userData.knobFlash = { dir: delta, at: performance.now() };
+  const v = turnKnob(plane, delta);
+  log(`${label}: knob ${delta > 0 ? 'INC' : 'DEC'}${v === null ? ' (turn the selector first)' : ` → ${plane.mode} ${shownValue(plane, plane.mode)}`}${suffix}`);
+}
+function handleButton(q, label, n, pressed, suffix = '') {
+  if (isOtherButton(n)) {
+    log(`${label}: #${n} ${pressed ? 'pressed' : 'released'} (${otherName(n)})${suffix}`);
+    if (!(n in HANDLE_BUTTONS)) q.userData.seen.add(n);
+    if (pressed) q.userData.lastPress[n] = performance.now();
+  }
+  if (!pressed) return;
+  if (teachGoAround) { teachGoAround(n); return; }
+  if (goAroundButtons.includes(n)) { goAround(plane); log(`${label}: GO AROUND (button #${n}): full power, flaps 1`); }
+}
 const AP_NAMES = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS', 'AUTOPILOT'];
 
 // ---------------------------------------------------------------- what the quadrant controls do
 // Every hardware event also clears the matching on-screen override (see pageControls): the hardware wins.
 function wire(q, label) {
-  q.userData.trimTurns = 0;
-  const over = (q.userData.over = { levers: {}, switches: {}, pastDetent: {}, buttons: {} });
-  q.addEventListener('lever', (e) => { delete over.levers[e.detail.lever]; if (e.detail.lever <= 3) plane.levers[e.detail.lever] = e.detail.value; });
+  Object.assign(q.userData, { trimTurns: 0, knobTurns: 0, knobFlash: { dir: 0, at: 0 }, seen: new Set(), lastPress: {} });
+  const over = (q.userData.over = { levers: {}, switches: {}, pastDetent: {}, buttons: {}, numbers: new Set() });
+  q.addEventListener('lever', (e) => { delete over.levers[e.detail.lever]; plane.levers[e.detail.lever] = e.detail.value; });
   q.addEventListener('detent', (e) => {
     delete over.pastDetent[e.detail.lever];
     if (e.detail.lever === 1) plane.reverse = e.detail.past;
@@ -34,10 +72,12 @@ function wire(q, label) {
   q.addEventListener('button', (e) => {
     delete over.buttons[e.detail.control];
     if (e.detail.pressed && AP_NAMES.includes(e.detail.control)) pressApButton(plane, e.detail.control);
-    if (AP_NAMES.includes(e.detail.control) || /^LEVER\d_[AB]$/.test(e.detail.control)) log(`${label}: ${e.detail.control} (button ${e.detail.number}) ${e.detail.pressed ? 'pressed' : 'released'}`);
+    over.numbers.delete(e.detail.number);
+    if (AP_NAMES.includes(e.detail.control)) log(`${label}: ${e.detail.control} (button ${e.detail.number}) ${e.detail.pressed ? 'pressed' : 'released'}`);
+    handleButton(q, label, e.detail.number, e.detail.pressed);
   });
   q.addEventListener('selector', (e) => { over.selector = undefined; plane.mode = e.detail.mode; log(`${label}: selector → ${e.detail.mode}`); });
-  q.addEventListener('knob', (e) => { turnKnob(plane, e.detail.delta); log(`${label}: knob ${e.detail.delta > 0 ? '+1' : '-1'}${plane.mode ? ` (${plane.mode})` : ' (turn the selector first)'}`); });
+  q.addEventListener('knob', (e) => knobClick(q, label, e.detail.delta));
   q.addEventListener('trim', (e) => { plane.trim += e.detail.delta; q.userData.trimTurns += e.detail.delta; log(`${label}: trim ${e.detail.delta > 0 ? 'nose up' : 'nose down'}`); });
   q.addEventListener('flaps', (e) => { over.flaps = undefined; moveFlaps(plane, e.detail.position); if (e.detail.position !== 'center') log(`${label}: flaps lever ${e.detail.position} → notch ${plane.flaps}`); });
   q.addEventListener('gear', (e) => { over.gear = undefined; plane.gearDown = e.detail.position === 'down'; log(`${label}: gear lever ${e.detail.position}`); });
@@ -51,7 +91,7 @@ function viewState(q) {
   const s = q.state, o = q.userData.over;
   return {
     ...s, selector: o.selector ?? s.selector, gear: o.gear ?? s.gear, flaps: o.flaps ?? s.flaps,
-    levers: { ...s.levers, ...o.levers }, switches: { ...s.switches, ...o.switches },
+    levers: { ...s.levers, ...o.levers }, switches: { ...s.switches, ...o.switches }, pressed: new Set([...s.pressed, ...o.numbers]),
     pastDetent: { ...s.pastDetent, ...o.pastDetent }, buttons: { ...s.buttons, ...o.buttons },
   };
 }
@@ -72,22 +112,23 @@ function mockControls(mock) {
     gear: (pos) => mock.gear(pos),
     press: (name) => mock.press(name), release: (name) => mock.release(name),
     flaps: (pos) => mock.flaps(pos),
+    pressNumber: (n) => mock.press(n), releaseNumber: (n) => mock.release(n),
   };
 }
 function pageControls(q, label) {
   const o = q.userData.over;
   const say = (text) => log(`${label}: ${text} (on screen)`);
   return {
-    setLever: (n, v) => { o.levers[n] = v; if (n <= 3) plane.levers[n] = v; },
+    setLever: (n, v) => { o.levers[n] = v; plane.levers[n] = v; },
     isPastDetent: (n) => !!viewState(q).pastDetent[n],
     setDetent: (n, past) => {
       o.pastDetent[n] = past;
-      if (past) { o.levers[n] = 0; if (n <= 3) plane.levers[n] = 0; }
+      if (past) { o.levers[n] = 0; plane.levers[n] = 0; }
       if (n === 1) plane.reverse = past;
       say(`lever ${n} ${past ? 'pulled back past the detent' : 'forward of the detent'}`);
     },
     setSelector: (m) => { if (viewState(q).selector !== m) { o.selector = m; plane.mode = m; say(`selector → ${m}`); } },
-    turnKnob: (d) => { turnKnob(plane, d); say(`knob ${d > 0 ? '+1' : '-1'}`); },
+    turnKnob: (d) => knobClick(q, label, d, ' (on screen)'),
     trim: (d) => { plane.trim += d; q.userData.trimTurns += d; say(`trim ${d > 0 ? 'nose up' : 'nose down'}`); },
     toggleSwitch: (n) => {
       const up = viewState(q).switches[n] !== 'up';
@@ -98,6 +139,8 @@ function pageControls(q, label) {
     press: (name) => { o.buttons[name] = true; pressApButton(plane, name); say(`${name} pressed`); },
     release: (name) => { delete o.buttons[name]; },
     flaps: (pos) => { o.flaps = pos === 'center' ? undefined : pos; moveFlaps(plane, pos); if (pos !== 'center') say(`flaps lever ${pos} → notch ${plane.flaps}`); },
+    pressNumber: (n) => { o.numbers.add(n); handleButton(q, label, n, true, ' (on screen)'); },
+    releaseNumber: (n) => { if (o.numbers.delete(n)) handleButton(q, label, n, false, ' (on screen)'); },
   };
 }
 
@@ -147,6 +190,33 @@ function clickable(canvas, controls) {
   canvas.addEventListener('pointercancel', letGo);
 }
 
+// ---------------------------------------------------------------- other buttons strip
+// Every button the picture doesn't draw by itself (lever handle buttons, numbers the tables don't list) as a chip
+// that lights while it is held. Click a chip to press that button from the page.
+function otherButtons(q, box, controls) {
+  box.innerHTML = '<span class="hint">Other buttons (lever handles; an empty handle slot reports nothing):</span> <span class="chips"></span>';
+  box.addEventListener('pointerdown', (e) => {
+    const n = Number(e.target.dataset?.n); if (!n) return;
+    controls.pressNumber(n);
+    const up = () => { controls.releaseNumber(n); removeEventListener('pointerup', up); };
+    addEventListener('pointerup', up);
+  });
+  q.userData.others = box.querySelector('.chips');
+}
+function drawOthers(q) {
+  const el = q.userData.others; if (!el) return;
+  const pressed = viewState(q).pressed, now = performance.now();
+  const list = [...HANDLE_ORDER, ...[...q.userData.seen].sort((a, b) => a - b)];
+  list.forEach((n, i) => {
+    let c = el.children[i];
+    if (!c || Number(c.dataset.n) !== n) { c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.n = n; el.insertBefore(c, el.children[i] || null); }
+    const text = `#${n} ${otherName(n)}${goAroundButtons.includes(n) ? ' · GA' : ''}`;
+    if (c.textContent !== text) c.textContent = text;
+    c.title = goAroundButtons.includes(n) ? 'Counts as the go-around button' : '';
+    c.classList.toggle('on', pressed.has(n) || now - (q.userData.lastPress[n] || 0) < 300);
+  });
+}
+
 // ---------------------------------------------------------------- lever setup table (which axis is which lever)
 function leverSetup(q, box) {
   box.innerHTML = '<summary>Lever setup (which axis each lever moves)</summary><table><thead><tr><th>Lever</th><th>Used as</th><th>Axis</th><th>Flip</th><th></th></tr></thead><tbody></tbody></table>';
@@ -165,6 +235,17 @@ function leverSetup(q, box) {
     };
     box.querySelector('tbody').append(tr);
   }
+  // go-around: which handle button(s) count; Teach = press the button and the page learns its number
+  const ga = document.createElement('p');
+  ga.innerHTML = 'Go-around button: <b class="gaNumbers"></b> <button type="button" class="teachGa">Teach</button> <button type="button" class="resetGa" title="Back to the first button on any handle (#29, #9-#12)">Default</button>';
+  ga.querySelector('.gaNumbers').textContent = goAroundText();
+  const teachGa = ga.querySelector('.teachGa');
+  teachGa.onclick = () => {
+    teachGa.textContent = 'Press the go-around button now…';
+    teachGoAround = (n) => { teachGoAround = null; setGoAround([n]); teachGa.textContent = 'Teach'; log(`go-around button is now #${n}`); };
+  };
+  ga.querySelector('.resetGa').onclick = () => { teachGoAround = null; teachGa.textContent = 'Teach'; setGoAround(GO_AROUND_BUTTONS); };
+  box.append(ga);
 }
 
 // ---------------------------------------------------------------- one card per connected quadrant
@@ -176,7 +257,7 @@ quadrants.addEventListener('connect', (e) => {
   card.className = 'card';
   card.innerHTML = `<h3></h3> <button type="button" class="identify" title="Turns every light on this quadrant on for 3 seconds, to see which one it is">Light test</button>
     <button type="button" class="forget" title="Disconnect this quadrant and make the browser forget it">Disconnect &amp; forget</button>
-    <p class="hint"></p><canvas width="${PICTURE_W}" height="${PICTURE_H}"></canvas><p class="raw"></p><details class="levers"></details>`;
+    <p class="hint"></p><canvas width="${PICTURE_W}" height="${PICTURE_H}"></canvas><div class="others"></div><p class="raw"></p><details class="levers"></details>`;
   card.querySelector('h3').textContent = `Throttle quadrant “${q.id}”${mock ? ' (pretend)' : ''}`;
   card.querySelector('.hint').textContent = mock && !actLikeReal
     ? 'Click and drag the picture: it moves this pretend quadrant\'s controls.'
@@ -187,7 +268,9 @@ quadrants.addEventListener('connect', (e) => {
   q.userData.card = card;
   q.userData.ctx = card.querySelector('canvas').getContext('2d');
   wire(q, q.id);
-  clickable(card.querySelector('canvas'), mock && !actLikeReal ? mockControls(mock) : pageControls(q, q.id));
+  const controls = mock && !actLikeReal ? mockControls(mock) : pageControls(q, q.id);
+  clickable(card.querySelector('canvas'), controls);
+  otherButtons(q, card.querySelector('.others'), controls);
   leverSetup(q, card.querySelector('.levers'));
   $('quadrantList').append(card);
   log(`${q.id} connected (${q.source === 'hid' ? 'WebHID: buttons, switches, levers and lights' : 'game controller: levers and buttons 1-32, no lights'})`);
@@ -207,6 +290,7 @@ wire(preview, 'preview');
 $('preview').width = PICTURE_W; $('preview').height = PICTURE_H;
 preview.userData.ctx = $('preview').getContext('2d');
 clickable($('preview'), mockControls(previewBus.quadrants[0]));
+otherButtons(preview, $('previewOthers'), mockControls(previewBus.quadrants[0]));
 previewBus.quadrants[0].setLever(2, 1); previewBus.quadrants[0].setLever(3, 1);   // propeller and mixture forward
 previewBus.quadrants[0].setSwitch(5, 'up');      // parking brake set, as an airplane is left
 
@@ -236,18 +320,25 @@ function tick() {
   const list = [...quadrants.quadrants, ...($('previewBox').hidden ? [] : [preview])];
   for (const q of list) {
     if (q.canLight) q.setLights(lights);         // unchanged lights are not sent again, so this is cheap
+    const f = q.userData.knobFlash;
     drawPicture(q.userData.ctx, {
       state: viewState(q), shown: q.canLight ? q.shown : null, canLight: q.canLight, trimTurns: q.userData.trimTurns,
+      knobTurns: q.userData.knobTurns, knobFlash: performance.now() - f.at < 600 ? f.dir : 0,
       flaps: plane.flaps, switchLabels: SWITCH_NAMES, leverLabels: LEVER_NAMES, leverColors: LEVER_COLORS,
     });
-    const raw = q.userData.card?.querySelector('.raw');
-    if (raw) raw.textContent = `Axes: ${Object.entries(q.state.axes).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ') || '(none yet)'}  |  Buttons held: ${[...q.state.pressed].sort((a, b) => a - b).join(', ') || 'none'}`;
+    drawOthers(q);
+    const raw = q.userData.card?.querySelector('.raw'), k = q.pulses;
+    if (raw) raw.textContent = `Axes: ${Object.entries(q.state.axes).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ') || '(none yet)'}  |  Buttons held: ${[...q.state.pressed].sort((a, b) => a - b).join(', ') || 'none'}` +
+      `  |  Clicks counted: knob INC (#13) ${k.KNOB_UP} · DEC (#14) ${k.KNOB_DOWN} · trim up (#23) ${k.TRIM_UP} · down (#22) ${k.TRIM_DOWN}`;
   }
   const p = plane, s = p.selected, on = (b) => (b ? 'ON' : 'off');
   const gear = p.gearPos >= 1 ? 'down (3 green)' : p.gearPos <= 0 ? 'up' : 'moving (red)';
+  const pct = (n) => `${Math.round((p.levers[n] ?? 0) * 100)}%`;
   $('readout').textContent = `Engine ${p.engine ? 'running' : p.cranking ? 'cranking…' : 'stopped'} · ${Math.round(p.rpm)} rpm · ${Math.round(p.speed)} kt${p.reverse ? ' · REVERSE' : ''} · gear ${gear} · flaps ${p.flaps} · trim ${p.trim > 0 ? '+' : ''}${p.trim}` +
-    `  |  Battery ${on(p.switches[1])} · fuel pump ${on(p.switches[2])} · parking brake ${on(p.switches[5])} · door ${p.switches[6] ? 'OPEN' : 'closed'}` +
-    `  |  Autopilot ${p.ap.AUTOPILOT ? 'ON' : 'off'} · selector ${p.mode || '?'} · ALT ${s.ALT} · VS ${s.VS} · IAS ${s.IAS} · HDG ${String(s.HDG).padStart(3, '0')} · CRS ${String(s.CRS).padStart(3, '0')}`;
+    ` · cowl flaps ${pct(4)} · carb heat ${pct(5)} · cabin heat ${pct(6)}` +
+    `  |  Battery ${on(p.switches[1])} · avionics ${on(avionicsOn(p))} (with the battery) · fuel pump ${on(p.switches[2])} · parking brake ${on(p.switches[5])} · door ${p.switches[6] ? 'OPEN' : 'closed'}` +
+    `  |  Autopilot ${p.ap.AUTOPILOT ? 'ON' : 'off'} · selector ${p.mode || '?'} · ALT ${s.ALT} · VS ${s.VS} · IAS ${s.IAS} · HDG ${shownValue(p, 'HDG')} · CRS ${shownValue(p, 'CRS')}`;
+  $('goAround').hidden = !(p.goAround > 0);
 }
 setInterval(tick, 100);
 tick();
@@ -260,4 +351,4 @@ function log(text) {
 }
 
 // for tests and the browser console
-window.demo = { plane, quadrants, bus, preview, previewBus, tick, viewState };
+window.demo = { plane, quadrants, bus, preview, previewBus, tick, viewState, get goAroundButtons() { return goAroundButtons; } };

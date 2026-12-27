@@ -11,9 +11,11 @@
 // Events (a ThrottleQuadrant is an EventTarget; every detail also has `quadrant`):
 //   'lever'     { lever: 1-6, value: 0..1 }                 a lever moved (0 = one end, 1 = the other)
 //   'detent'    { lever: 1-6, past: true | false }           a lever went back past its detent (or came forward)
-//   'button'    { control: 'HDG' | 'GEAR_UP' | ..., number, pressed }   ANY button changed (see protocol.js)
+//   'button'    { control: 'HDG' | 'GEAR_UP' | ..., number, pressed }   ANY button changed (see protocol.js);
+//               a number the tables don't list arrives as control 'BUTTON_<number>'
 //   'selector'  { mode: 'IAS' | 'CRS' | 'HDG' | 'VS' | 'ALT' }           the rotary selector moved
-//   'knob'      { delta: +1 clockwise | -1 }                 one click of the autopilot knob
+//   'knob'      { delta: +1 clockwise | -1 }                 one click of the autopilot knob (every rising edge
+//                                                            of button 13 / 14, even a press that lasts one report)
 //   'trim'      { delta: +1 nose up | -1 nose down }         one click of the trim wheel
 //   'flaps'     { position: 'up' | 'center' | 'down' }       the spring-loaded flaps lever
 //   'gear'      { position: 'up' | 'down' }                  the gear lever
@@ -21,7 +23,7 @@
 //   'input'     { frame, state }                             every report (for testers and logs)
 //   'disconnect', 'log', 'error' { message }
 import {
-  BUTTONS, LEVERS, SWITCHES, LIGHTS, LIGHT_BYTES, DEFAULT_LEVERS, BUTTON_BY_ID,
+  BUTTONS, LEVERS, SWITCHES, LIGHTS, LIGHT_BYTES, DEFAULT_LEVERS, BUTTON_BY_ID, BUTTON_BY_NUMBER,
   decodeButtons, buildLightReport, decodeLightReport, gearLights, findMovedAxis,
 } from './protocol.js';
 import { inputLayout, decodeInputReport, featureLength } from './hid-report.js';
@@ -46,6 +48,7 @@ export class ThrottleQuadrant extends EventTarget {
     this.invert = { ...(o.invert || {}) };
     this.leverStep = o.leverStep ?? 0.002;
     this.state = blankState();
+    this.pulses = { KNOB_UP: 0, KNOB_DOWN: 0, TRIM_UP: 0, TRIM_DOWN: 0 };   // clicks counted so far (for testers)
     this.output = {};                           // lights the app asked for
     this.sent = null;                           // bytes of the last light report the quadrant accepted
     this.sending = false;
@@ -99,6 +102,12 @@ export class ThrottleQuadrant extends EventTarget {
       const was = old.pressed.has(b.number), is = frame.buttons.has(b.number);
       if (was !== is) this._emit('button', { control: b.id, number: b.number, pressed: is });
     }
+    // a button number the tables don't list (the descriptor may declare more than 48): still report it
+    for (const n of new Set([...old.pressed, ...frame.buttons])) {
+      if (BUTTON_BY_NUMBER[n]) continue;
+      const was = old.pressed.has(n), is = frame.buttons.has(n);
+      if (was !== is) this._emit('button', { control: `BUTTON_${n}`, number: n, pressed: is });
+    }
     if (now.selector && now.selector !== old.selector) this._emit('selector', { mode: now.selector });
     if (now.gear && now.gear !== old.gear) this._emit('gear', { position: now.gear });
     if (now.flaps !== old.flaps) this._emit('flaps', { position: now.flaps });
@@ -109,12 +118,13 @@ export class ThrottleQuadrant extends EventTarget {
       if (v !== null && (o === null || Math.abs(v - o) >= this.leverStep)) this._emit('lever', { lever: n, value: v });
       else if (v !== null) this.state.levers[n] = o;   // tiny jitter: keep the last reported value
     }
-    // knob and trim wheel send a short press per click: count it once, when it starts
-    const started = (id) => frame.buttons.has(BUTTON_BY_ID[id].number) && !old.pressed.has(BUTTON_BY_ID[id].number);
-    const knob = (started('KNOB_UP') ? 1 : 0) - (started('KNOB_DOWN') ? 1 : 0);
-    if (knob) this._emit('knob', { delta: knob });
-    const trim = (started('TRIM_UP') ? 1 : 0) - (started('TRIM_DOWN') ? 1 : 0);
-    if (trim) this._emit('trim', { delta: trim });
+    // The knob and the trim wheel send a short press per click, often lasting a single report. Count every rising
+    // edge (pressed now, not pressed in the report before), once per report, and each direction on its own: a
+    // report where both directions start (a fast back-and-forth) gives two events, not a +1 and -1 that cancel out.
+    for (const [id, type, delta] of [['KNOB_UP', 'knob', 1], ['KNOB_DOWN', 'knob', -1], ['TRIM_UP', 'trim', 1], ['TRIM_DOWN', 'trim', -1]]) {
+      const n = BUTTON_BY_ID[id].number;
+      if (frame.buttons.has(n) && !old.pressed.has(n)) { this.pulses[id]++; this._emit(type, { delta }); }
+    }
   }
 
   // ---------------------------------------------------------------- lever setup

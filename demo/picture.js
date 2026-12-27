@@ -26,6 +26,7 @@ export const ANNUNCIATOR_ROWS = [
   ['MASTER_CAUTION', 'VACUUM', 'LOW_HYD_PRESSURE', 'AUX_FUEL_PUMP', 'PARKING_BRAKE', 'LOW_VOLTS', 'DOOR'],
 ];
 const WARNING = new Set(['MASTER_WARNING', 'ENGINE_FIRE']);           // red; the rest amber
+const HANDLE = { 1: [29], 2: [9], 3: [10, 30], 4: [11, 48], 5: [12] };   // buttons on each lever's handle
 const ANN = { x: 186, y: 208, w: 74, h: 36, gap: 5 };
 const GEAR_LIGHTS = { LEFT: [62, 100], NOSE: [95, 40], RIGHT: [128, 100] };
 const GEAR = { x: 65, y: 140, w: 60, h: 145 };
@@ -79,9 +80,22 @@ export function drawPicture(ctx, view) {
     ctx.lineTo(SELECTOR.x + Math.cos(a) * (SELECTOR.r - 3), SELECTOR.y + Math.sin(a) * (SELECTOR.r - 3)); ctx.stroke();
   } else { ctx.fillStyle = C.dim; ctx.font = '12px system-ui'; ctx.fillText('?', SELECTOR.x, SELECTOR.y); }
   AP_BUTTONS.forEach((name, i) => apButton(ctx, apBox(i), name, btn[name], lit[name]));
+  // the knob turns 15 degrees per click (a white mark shows where it points), and the side it was turned toward
+  // (DEC or INC) lights up for a moment after each click
   circle(ctx, KNOB.x, KNOB.y, KNOB.r, '#2b3036', C.partEdge);
-  ctx.strokeStyle = C.partEdge; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(KNOB.x, KNOB.y - KNOB.r); ctx.lineTo(KNOB.x, KNOB.y + KNOB.r); ctx.stroke();
-  ctx.fillStyle = C.dim; ctx.font = '600 9px system-ui'; ctx.fillText('DEC', KNOB.x - 14, KNOB.y); ctx.fillText('INC', KNOB.x + 14, KNOB.y);
+  const flash = view.knobFlash || 0;                        // +1 = INC just clicked, -1 = DEC, 0 = none
+  if (flash) {                                              // light the half that was turned toward
+    ctx.fillStyle = C.pick; ctx.beginPath();
+    ctx.arc(KNOB.x, KNOB.y, KNOB.r - 1, flash > 0 ? -Math.PI / 2 : Math.PI / 2, flash > 0 ? Math.PI / 2 : Math.PI * 1.5);
+    ctx.closePath(); ctx.fill();
+  }
+  for (const [word, dir] of [['DEC', -1], ['INC', 1]]) {
+    ctx.fillStyle = flash === dir ? '#111' : C.dim; ctx.font = '700 9px system-ui'; ctx.fillText(word, KNOB.x + dir * 15, KNOB.y + 8);
+  }
+  const ka = ((view.knobTurns || 0) * 15 - 90) * Math.PI / 180;
+  ctx.strokeStyle = flash ? '#111' : C.text; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
+  ctx.moveTo(KNOB.x + Math.cos(ka) * (KNOB.r - 16), KNOB.y + Math.sin(ka) * (KNOB.r - 16));
+  ctx.lineTo(KNOB.x + Math.cos(ka) * (KNOB.r - 3), KNOB.y + Math.sin(ka) * (KNOB.r - 3)); ctx.stroke(); ctx.lineCap = 'butt';
 
   // --- right wing: AUTO PILOT button, FLAPS paddle (springs back to the middle)
   apButton(ctx, AUTOPILOT, 'AUTOPILOT', btn.AUTOPILOT, lit.AUTOPILOT);
@@ -151,6 +165,8 @@ export function drawPicture(ctx, view) {
       ctx.fillStyle = color || '#9aa4ae'; roundRect(ctx, x - 24, y - 11, 48, 22, 5); ctx.fill();
       ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = color ? '#fff' : '#111'; ctx.font = '700 11px system-ui'; ctx.fillText(`${Math.round(v * 100)}%`, x, y + 1);
+      // a button on this handle held (go-around, reverser...): a yellow dot on the handle's corner
+      if ((HANDLE[n] || []).some((b) => st.pressed?.has?.(b))) circle(ctx, x + 22, y - 10, 6, C.pick, '#111');
     }
     ctx.fillStyle = C.text; ctx.font = '700 13px system-ui'; ctx.fillText(String(n), x, LEVER.top - 44);
     ctx.fillStyle = C.dim; ctx.font = '11px system-ui';

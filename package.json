@@ -1,6 +1,6 @@
 {
   "name": "@lewismoten/avioweave-throttle-quadrant",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based flight simulator peripherals.",
   "type": "module",
   "main": "src/index.js",

@@ -14,9 +14,10 @@ Honeycomb; the name is used only to say which hardware this talks to.
 
 **Live demo:** https://lewismoten.github.io/avioweave-throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
 
-> Status: 0.1.0, early. Built from published documentation and tested against pretend (mock) quadrants only. **Not
-> yet tested on real hardware** (see Tested hardware). The light layout is documented by three permissively licensed
-> projects that agree; the input side reads the device's own HID description, so it does not depend on guessed bytes.
+> Status: 0.1.1, early. Built from published documentation and first tested on a real quadrant (macOS + Chrome):
+> the chooser, every light, every switch and all six levers work (see What we learned on real hardware). The
+> autopilot knob is being fixed. The input side reads the device's own HID description, so it does not depend on
+> guessed bytes.
 
 ## What the quadrant is
 
@@ -69,10 +70,14 @@ meanings:
 - **Detent:** each lever has a notch near its back end. Pulling a lever back past that notch presses an extra
   button. In airliners, pulling the thrust levers into that zone selects **reverse thrust**, which pushes air
   forward to slow the airplane after landing. The library reports this as a `detent` event.
-- **Buttons on the handles:** some handles carry a button. In airliners the red one is **TOGA** (Take-Off / Go-
-  Around: full power for takeoff or for aborting a landing); the commercial handles also have small **reverser**
-  levers you lift. The sources disagree on which button number belongs to which handle (see the protocol section),
-  so the library names them neutrally: `LEVER1_A`, `LEVER3_B` and so on.
+- **Buttons on the handles:** some handles carry a button. A **go-around** or **TOGA** button (Take-Off / Go-Around:
+  full power for takeoff or for aborting a landing) is the usual one; the commercial handles also have small
+  **reverser** levers you lift. The handles plug onto the levers, so which buttons exist depends on which handles are
+  fitted: a lever with a plain handle, or a slot with no handle at all, reports nothing. The sources disagree on which
+  button number belongs to which handle (see the protocol section), so the library names them neutrally (`LEVER1_A`,
+  `LEVER3_B` and so on) and lists them in `HANDLE_BUTTONS`. `GO_AROUND_BUTTONS` (29, 9, 10, 11, 12: the first button
+  on any handle) is the default go-around set, from Sporty's sheet ("TOGA button") and RoystonS' notes
+  ("go-around button" on the general aviation handles). The demo's **Teach** button lets you pick yours.
 
 **The autopilot strip** (top of the front face). An autopilot flies the airplane for you; these buttons tell it what to hold.
 Each button has a light that the computer turns on when that mode is active.
@@ -87,7 +92,9 @@ Each button has a light that the computer turns on when that mode is active.
 - **IAS** (indicated airspeed): hold a set speed, in knots.
 - **The rotary selector** (`selector`): points at IAS, CRS (course), HDG, VS or ALT, and chooses which number the
   knob changes.
-- **The knob** (`knob`): one event per click, +1 clockwise, -1 counter-clockwise.
+- **The knob** (`knob`): one event per click, +1 clockwise (INC), -1 counter-clockwise (DEC). Each click is a short
+  press of button 13 or 14 that may last a single report; the library counts every rising edge (`pulses` keeps a
+  running count per direction).
 
 **The gear lever and its three lights.** Many airplanes fold their wheels ("landing gear") into the body after
 takeoff. Lever up = wheels up, lever down = wheels down. The three lights (left wheel, nose wheel, right wheel) show
@@ -139,9 +146,27 @@ lights only) is a different product and is not covered.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | **Not yet tested on real hardware.** |
+| macOS + Chrome (through a USB-C hub) | Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6. Knob being fixed; handle buttons being checked. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
+
+### What we learned on real hardware
+
+First session, macOS + Chrome, the quadrant plugged in through a USB-C hub:
+
+| Part | Seen on a real quadrant |
+| --- | --- |
+| WebHID chooser and Connect | lists the quadrant (no driver needed) and opens it |
+| Annunciator lights | all 14 work |
+| Autopilot button lights | all 8 work |
+| Gear lights | work (green, red, off) |
+| Toggle switches 1-7 | all respond |
+| Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused) |
+| Autopilot knob (DEC / INC) | **being fixed**: the picture showed nothing when it turned. The demo now turns the pictured knob, lights DEC or INC, changes the selected number and logs one line per click, and the card's raw line counts the clicks of buttons 13 and 14 |
+| Go-around button on a handle | pressed, but the demo showed nothing. The demo now shows every handle button (and any number the tables don't list) in an **Other buttons** strip and the log, and can learn the go-around button |
+
+The quadrant has no avionics switch, so the demo's avionics (autopilot lights and display) come on with switch 1,
+the BATTERY. Switch 7 stays a plain lamp test.
 
 ### Hands-on test (for the first time on real hardware)
 
@@ -184,11 +209,19 @@ python3 -m http.server 8000     # then open http://localhost:8000/
 ```
 
 The page flies a tiny pretend single-engine airplane. Lever 1 is the throttle, lever 2 the propeller, lever 3 the
-mixture. Switch 1 is the BATTERY (no battery, no lights, like a real cockpit), 2 the FUEL PUMP, 3 the STARTER,
-4 ANTI ICE, 5 the PARKING BRAKE, 6 the DOOR and 7 a LIGHT TEST. The warning lights follow the pretend airplane: with
-the engine stopped, LOW OIL PRESSURE, LOW VOLTS and VACUUM are lit, and they go out once it runs. The gear lights go
-red while the gear moves. The autopilot buttons switch their own lights, and the knob changes the number the
-selector points at.
+mixture, lever 4 the cowl flaps, lever 5 the carb heat and lever 6 the cabin heat. Switch 1 is the BATTERY (no
+battery, no lights, like a real cockpit; the avionics come on with it, since the quadrant has no avionics switch),
+2 the FUEL PUMP, 3 the STARTER, 4 ANTI ICE, 5 the PARKING BRAKE, 6 the DOOR and 7 a LIGHT TEST (every lamp on). The
+warning lights follow the pretend airplane: with the engine stopped, LOW OIL PRESSURE, LOW VOLTS and VACUUM are lit,
+and they go out once it runs. The gear lights go red while the gear moves. The autopilot buttons switch their own
+lights, and each knob click turns the pictured knob, lights its DEC or INC half and changes the number the selector
+points at (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, wrapping 359 → 000).
+
+Under each picture, **Other buttons** lists the lever handle buttons (and any button number the tables don't list
+once it is pressed); each one lights while held and logs `#N pressed` / `#N released`. A handle with no button,
+or an empty handle slot, reports nothing. Pressing the go-around button gives full power and flaps 1 for five
+seconds with a GO AROUND banner. By default the first button on any handle counts (#29, #9-#12); open **Lever
+setup**, click **Teach** next to Go-around button and press yours to use just that one (kept in the browser).
 
 Without a quadrant the page shows a **pretend quadrant** you can click (buttons, selector labels, the two halves of
 the knob, switches, gear lever, flaps lever, DETENT boxes, trim wheel) and whose levers you can drag. Add `?mock=1`
@@ -255,18 +288,23 @@ quadrants.reconnect();                                // next visit: reopens all
   - `setLight(name, on)`, `setLights({...})`, `setGear({left, nose, right})` with `'green' | 'red' | 'off' | 'amber'`,
     `clear()`, `identify(ms = 3000)` (every light on, gear lights green), `shown` (the lights the quadrant last accepted, for mirrors)
   - `setLeverAxis(lever, axis, invert)`, `learnLever(lever)` (resolves with the axis that moves)
+  - `pulses`: knob and trim clicks counted so far, `{ KNOB_UP, KNOB_DOWN, TRIM_UP, TRIM_DOWN }` (for testers)
+  - a button number the tables don't list still sends `button` with `control: 'BUTTON_<number>'`
   - `close()`, `forget()`, `userData` (free space for your app)
 - Calling `setLights()` every frame is fine: one report travels at a time, the newest values win, and a report
   identical to the last one is not sent again. An unknown light name throws at once.
 - `createMockQuadrants(n, opts)`: pretend quadrants for tests (`setLever`, `axis`, `press`, `release`, `click`,
   `hold`, `detent`, `setSelector`, `turnKnob`, `trim`, `flaps`, `gear`, `setSwitch`, `raw`, `lights`, `reports`,
   `asGamepad`, `unplug`, `plugIn`).
+- Tables: `BUTTONS`, `HANDLE_BUTTONS` (handle button number → lever), `GO_AROUND_BUTTONS` (default go-around
+  set), `LIGHTS`, `ANNUNCIATORS`, `DEFAULT_LEVERS`.
 - Pure helpers: `buildLightReport`, `decodeLightReport`, `gearLights`, `decodeButtons`, `findMovedAxis` (protocol.js);
   `inputLayout`, `decodeInputReport`, `featureLength` (hid-report.js); `gamepadFrame` (gamepad.js).
 
 ### Lever setup
 
-Which lever moves which axis is a table you can change, because it has not been checked on a real quadrant yet:
+Which lever moves which axis is a table you can change. The defaults come from the sources; on the test quadrant all
+six levers moved, but which axis each one uses has not been written down yet:
 
 ```js
 new ThrottleQuadrants({ levers: { 1: 'Y', 2: 'X', 3: 'Rz', 4: 'Ry', 5: 'Rx', 6: 'Z' }, invert: { 3: true } });
@@ -410,14 +448,15 @@ feature report 0 (padding with zeros), and at least 4.
 
 ### Not confirmed yet (needs the real quadrant)
 
-- That Chrome on macOS lists the quadrant in the WebHID chooser, and accepts the light feature report.
 - The real HID descriptor: how many buttons and axes it declares, their bit sizes, and the feature report length
   (the demo log prints these on Connect). No public source gives it, so the mock's descriptor is made up (six
   12-bit axes in 16-bit fields, 48 one-bit buttons, a 4-byte feature report); the library does not depend on it.
 - Which axis each lever is, and whether forward reads high or low.
 - Whether the quadrant sends a report as soon as it is opened (if not, switch, gear and selector positions show
   "?" until each is touched once).
-- What the handle buttons 9-12, 29, 30 and 48 are on each set of handles.
+- What the handle buttons 9-12, 29, 30 and 48 are on each set of handles, and which number the go-around button on
+  the test quadrant's handle sends.
+- Whether the knob's clicks arrive as buttons 13 and 14 (the demo's raw line now counts them).
 - That the Gamepad API path sees the quadrant under the id `… (Vendor: 294b Product: 1901)` in Chrome.
 
 ### Sources

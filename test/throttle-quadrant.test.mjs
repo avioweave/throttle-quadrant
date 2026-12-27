@@ -144,6 +144,48 @@ test('knob and trim count one click per pulse; flaps, gear, detents, switches an
   assert.equal(ev.btn.at(-1).number, 48);
 });
 
+// The knob's clicks are short presses of buttons 13 (INC) and 14 (DEC), often lasting one report: every rising edge
+// must count, however fast they come, and the demo must see one event per click.
+test('knob: every rising edge counts, also one-report pulses, back-to-back clicks and both directions at once', async () => {
+  const { bus, quadrants } = await setup();
+  const q = await quadrants.connect(); await settle();
+  const knob = collect(q, 'knob'), m = bus.quadrants[0];
+  const report = (...held) => { for (const n of [13, 14]) m.hold(n, held.includes(n)); };
+  // five fast INC clicks, each pressed for exactly one report
+  for (let i = 0; i < 5; i++) { report(13); report(); }
+  assert.deepEqual(knob.map((e) => e.delta), [1, 1, 1, 1, 1]);
+  // turning fast: INC, then DEC straight after with no empty report in between, then INC again
+  knob.length = 0;
+  report(13); report(14); report(13); report();
+  assert.deepEqual(knob.map((e) => e.delta), [1, -1, 1]);
+  // a press held over several reports (another control moving meanwhile) is still one click
+  knob.length = 0;
+  report(14); m.setLever(1, 0.3); m.setLever(1, 0.4); report();
+  assert.deepEqual(knob.map((e) => e.delta), [-1]);
+  // both directions starting in the same report: two clicks, not a +1 and -1 that cancel out
+  knob.length = 0;
+  const u8 = m.bytes; u8[12 + 1] |= (1 << 4) | (1 << 5);     // buttons 13 and 14 (bits 12 and 13 of the button field)
+  m.raw(u8);
+  assert.deepEqual(knob.map((e) => e.delta).sort(), [-1, 1]);
+  assert.deepEqual({ up: q.pulses.KNOB_UP, down: q.pulses.KNOB_DOWN }, { up: 5 + 2 + 1, down: 1 + 1 + 1 });
+  // the mock's own turnKnob (press report, release report) gives one event per click too
+  knob.length = 0; m.setLever(1, 0.5);                       // a normal report: 13 and 14 released again
+  m.turnKnob(4); m.turnKnob(-2);
+  assert.deepEqual(knob.map((e) => e.delta), [1, 1, 1, 1, -1, -1]);
+});
+
+test('handle buttons and button numbers the tables do not list still arrive as button events', async () => {
+  const { quadrants } = await setup();
+  const { HANDLE_BUTTONS, GO_AROUND_BUTTONS } = await import('../src/index.js');
+  assert.deepEqual(Object.keys(HANDLE_BUTTONS).map(Number).sort((a, b) => a - b), [9, 10, 11, 12, 29, 30, 48]);
+  assert.ok(GO_AROUND_BUTTONS.every((n) => n in HANDLE_BUTTONS));
+  const q = await quadrants.connect(); await settle();
+  const btn = collect(q, 'button');
+  q.handleFrame({ buttons: new Set([...q.state.pressed, 60]), axes: { ...q.state.axes } });
+  q.handleFrame({ buttons: new Set([...q.state.pressed].filter((n) => n !== 60)), axes: { ...q.state.axes } });
+  assert.deepEqual(btn.map((e) => [e.control, e.number, e.pressed]), [['BUTTON_60', 60, true], ['BUTTON_60', 60, false]]);
+});
+
 test('lever setup: custom axes, invert, setLeverAxis and learnLever', async () => {
   const { bus, quadrants } = await setup(1, {}, { levers: { 1: 'X', 2: 'Y' }, invert: { 2: true } });
   const q = await quadrants.connect(); await settle();

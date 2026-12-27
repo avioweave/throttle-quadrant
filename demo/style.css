@@ -15,3 +15,8 @@ select { font: inherit; background: #21262d; color: #e6edf3; border: 1px solid #
 .log { font-family: ui-monospace, monospace; font-size: 13px; color: #c9d1d9; padding-left: 18px; }
 a { color: #79c0ff; }
 .card .hint { margin: 4px 0 8px; }
+.others { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.others .chips { display: contents; }
+.chip { font: 12px ui-monospace, monospace; padding: 3px 8px; border-radius: 12px; background: #1b2027; color: #8b949e; }
+.chip.on { background: #ffd166; color: #111; border-color: #ffd166; }
+.banner { background: #ffb000; color: #111; font-weight: 800; letter-spacing: 0.08em; text-align: center; padding: 6px; border-radius: 6px; margin: 6px 0; }
