@@ -8,7 +8,8 @@
 //   buildRetractablePlane({ registration, pattern, colors, paint })
 //   colors  = { base, primary, accent } as 0xRRGGBB numbers (six palettes in livery.js; default red and navy)
 //   pattern = 'stripes' | 'swoosh' | 'two-tone' | 'ribbon' | 'chevron' (default 'stripes')
-//   registration = a made-up 5-character mark like N0WRN (US marks never start with 0)
+//   registration = a made-up 5-character mark, default NAVIO (a nod to the AvioWeave family; it can't be a real US
+//                  registration, because a US mark needs a digit 1-9 right after the N)
 //   paint   = optional ready-made fuselage texture (THREE.Texture) or canvas in the convention below; without it the
 //             pattern is drawn here (livery.js drawPaint)
 //   Fuselage paint is ONE side-view texture, a 1024x256 canvas (CanvasTexture, sRGB, clamp to edge): u = 0 just behind

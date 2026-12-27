@@ -4,7 +4,8 @@
 //   livery  = { registration, pattern, colors }
 //   colors  = { base, primary, accent }      0xRRGGBB numbers
 //   pattern = 'stripes' | 'swoosh' | 'two-tone' | 'ribbon' | 'chevron'
-//   registration: a made-up 5-character mark like N0WRN (real US marks never start with 0, so it can't be a real one)
+//   registration: a made-up 5-character mark, default NAVIO (a nod to the AvioWeave family). It can't be a real US
+//   registration: a US mark needs a digit 1-9 right after the N.
 //
 // Fuselage paint is ONE side-view texture, 1024 x 256: u = 0 just behind the spinner to 1 at the tail end (along the
 // length), v = 0 at the keel to 1 at the top of the LOCAL cross-section at that length station. Canvas x = u * 1024,
@@ -19,12 +20,12 @@ export const LIVERY_PALETTES = [
   { name: 'green and copper', base: 0xeeeae0, primary: 0x2f5c3c, accent: 0xb06a30 },
   { name: 'charcoal and orange', base: 0xf0f0ee, primary: 0x363b42, accent: 0xe0702a },
 ];
-export const DEFAULT_REGISTRATION = 'N0WRN';
+export const DEFAULT_REGISTRATION = 'NAVIO';   // not a real US mark: those need a digit 1-9 right after the N
 export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'stripes', colors: LIVERY_PALETTES[0] };
 export const PAINT_W = 1024, PAINT_H = 256;
 const FALLBACK_MARKS = 0x1d2a58;
 
-/** Fill in anything missing or unknown with the default (stripes, red and navy, N0WRN). */
+/** Fill in anything missing or unknown with the default (stripes, red and navy, NAVIO). */
 export function normLivery({ registration, pattern, colors } = {}) {
   const c = { ...DEFAULT_LIVERY.colors, ...(colors || {}) };
   delete c.name;
