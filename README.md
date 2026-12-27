@@ -111,8 +111,8 @@ library reports `up`, `down` and `center`.
 **The trim wheel.** Trim takes the pressure off the controls so the airplane holds its nose where you want it
 without you pushing. One event per click: +1 nose up, -1 nose down.
 
-**The seven toggle switches.** Plain up/down switches, numbered 1 to 7 (we expect left to right; step 8 of the
-hands-on test checks it), for anything you like:
+**The seven toggle switches.** Plain up/down rocker switches, numbered 1 to 7 left to right, for anything you like
+(the demo draws them as rockers: the end pressed in is shaded dark, so up = top end pressed in):
 lights, fuel pump, battery. The library reports each one as `up` or `down`.
 
 **The annunciator panel** (14 warning lights). "Annunciator" just means "announcer": each light announces one
@@ -164,8 +164,8 @@ Model HC003042 (printed on the unit), macOS + Chrome, plugged in through a USB-C
 | Annunciator lights | all 14 work |
 | Autopilot button lights | all 8 work |
 | Gear lights | work (green, red, off) |
-| Toggle switches 1-7 | all respond |
-| Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused) |
+| Toggle switches 1-7 | all respond, and the positions the picture shows right after Connect or a page reload match the real switches |
+| Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused). With the default lever table each real lever moves its own lever in the picture, the right way (forward = 100%), and its buttons match |
 | Lever detents | all six register: pulling each lever back past its notch turns its DETENT box yellow (`detent` events, buttons 24-28 and 33) |
 | Autopilot knob (DEC / INC) | clicks register in both directions. The knob is a relative encoder, so the demo shows only which way it turned: each click lights the DEC (↺) or INC (↻) half for a moment, changes the selected number and logs one line; the card's raw line counts the clicks of buttons 13 and 14 |
 | Handle buttons | every handle's button is detected (seen on a real quadrant). The go-around button works in slots 1-5: the same handle moved slot to slot reports #29, #9, #10, #11, #12 (table below). In slot 6 it reports nothing: that slot has no button contacts |
@@ -184,8 +184,17 @@ looking into each slot):
 | 5 | #12 | 2 |
 | 6 | none | 0 (a handle fitted here can't report a button; expected, not a fault) |
 
-Open question: what the third contact in slots 2-4 carries. The sources list buttons 30 and 48 as second handle
-buttons; neither has been seen yet.
+The third contact in slots 2-4 (seen on a real quadrant, by bridging the slot's contacts with no handle fitted):
+
+| Slot | Bottom + middle contact | Top + middle contact |
+| --- | --- | --- |
+| 2 | #29 | nothing |
+| 3 | #30 | nothing |
+| 4 | #48 | nothing |
+
+#29 is also slot 1's handle button, so slot 2's bottom + middle contact and slot 1's handle send the same number.
+The library lists these as `HANDLE_SECOND_CONTACT`; the demo's Handle buttons row shows them as `L1/L2 #29`,
+`L3 #30` and `L4 #48`.
 
 The box holds 12 handles, according to retail listings for model HC003042
 ([Newegg](https://www.newegg.com/p/N82E16826858005): "12 x Throttle Levers";
@@ -269,7 +278,8 @@ IAS in red 7-segment digits, left to right in the order printed beside the selec
 the selector points at framed in yellow. It is dark until the battery (and so the avionics) is on. Click a number to
 point the selector at it.
 
-The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, a handle with a
+The seven switches are drawn as rocker switches like the real ones: a flat rocker that tips up or down, its
+pressed-in end shaded dark and the label below. The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, a handle with a
 go-around button, then an empty slot 6) and the marks printed beside the slots: DOWN / ARMED / UP, the flight-detent line
 and red detent-zone lines, a 45 to 0 degree scale, FLAP UP 0 2 5 10 15 25 30 40 FLAP DOWN, and 0 1 2 3 Full. The
 trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** under the picture to match your
@@ -380,7 +390,8 @@ quadrants.reconnect();                                // next visit: reopens all
   `hold`, `detent`, `setSelector`, `turnKnob`, `trim`, `flaps`, `gear`, `setSwitch`, `raw`, `lights`, `reports`,
   `asGamepad`, `unplug`, `plugIn`).
 - Tables: `BUTTONS`, `HANDLE_BUTTONS` (handle button number → lever), `HANDLE_SLOT_BUTTON` (slot → button,
-  seen on a real quadrant), `HANDLE_CONTACTS`, `GO_AROUND_BUTTONS` (any slot's button), `LIGHTS`, `ANNUNCIATORS`, `DEFAULT_LEVERS`.
+  seen on a real quadrant), `HANDLE_CONTACTS`, `HANDLE_SECOND_CONTACT` (slot → button of its bottom + middle
+  contact), `GO_AROUND_BUTTONS` (any slot's button), `LIGHTS`, `ANNUNCIATORS`, `DEFAULT_LEVERS`.
 - Pure helpers: `buildLightReport`, `decodeLightReport`, `gearLights`, `decodeButtons`, `findMovedAxis` (protocol.js);
   `inputLayout`, `decodeInputReport`, `featureLength`, `describeCollections` and `descriptorSummary` (what the
   device's description declares, as data and as one plain line; hid-report.js); `gamepadFrame` (gamepad.js).
@@ -388,8 +399,8 @@ quadrants.reconnect();                                // next visit: reopens all
 
 ### Lever setup
 
-Which lever moves which axis is a table you can change. The defaults come from the sources; on the test quadrant all
-six levers moved, but which axis each one uses has not been written down yet:
+Which lever moves which axis is a table you can change. The defaults come from the sources and are right for the
+test quadrant (seen on a real quadrant: each lever moves its own lever in the picture, forward = 100%):
 
 ```js
 new ThrottleQuadrants({ levers: { 1: 'Y', 2: 'X', 3: 'Rz', 4: 'Ry', 5: 'Rx', 6: 'Z' }, invert: { 3: true } });
@@ -527,7 +538,8 @@ feature report 0 (padding with zeros), and at least 4.
   the lights' life. `setGear` allows `'amber'`; the demo never uses it.
 - **Handle buttons 9-12, 29, 30, 48:** the three sources describe the same buttons differently (TOGA, go-around,
   reverser, "second function"). On a real quadrant a go-around handle reports 29, 9, 10, 11, 12 in slots 1-5
-  (`HANDLE_SLOT_BUTTON`); 30 and 48 are still unseen. The library keeps neutral names (`LEVER1_A` …).
+  (`HANDLE_SLOT_BUTTON`), and bridging the bottom + middle contacts of slots 2, 3, 4 reports 29, 30, 48
+  (`HANDLE_SECOND_CONTACT`). The library keeps neutral names (`LEVER1_A` …).
 - **Axes:** see the lever table above. OpenFlight's 7-axis estimate disagrees with the other two and with the
   product page.
 - **Early USB ids** `04D8:E6D5`: OpenFlight only.
@@ -537,8 +549,6 @@ feature report 0 (padding with zeros), and at least 4.
 - The real HID descriptor: how many buttons and axes it declares, their bit sizes, and the feature report length
   (the demo log prints them in one `descriptor:` line on Connect, and **Copy report** copies it). No public source gives it, so the mock's descriptor is made up (six
   12-bit axes in 16-bit fields, 48 one-bit buttons, a 4-byte feature report); the library does not depend on it.
-- Which axis each lever is, and whether forward reads high or low.
-- What buttons 30 and 48 are, and what the third contact in slots 2-4 carries.
 - That the Gamepad API path sees the quadrant under the id `… (Vendor: 294b Product: 1901)` in Chrome.
 
 ### Sources

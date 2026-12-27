@@ -66,13 +66,16 @@ export const BUTTON_BY_NUMBER = Object.fromEntries(BUTTONS.map((b) => [b.number,
 export const AP_BUTTONS = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS', 'AUTOPILOT'];
 // Buttons on the lever handles, and the lever each sits on. Which ones exist depends on the handles fitted (the
 // quadrant comes with general aviation and airliner handle sets); an empty handle slot reports nothing at all.
-// 29 and 9-12 seen on a real quadrant (a go-around handle moved slot to slot); 30 and 48 only from the sources.
+// All seen on a real quadrant: 29 and 9-12 by moving a go-around handle slot to slot, 30 and 48 by bridging the
+// bottom and middle contacts of slots 3 and 4 (see HANDLE_SECOND_CONTACT; #29 is shared with slot 2's).
 export const HANDLE_BUTTONS = { 29: 1, 9: 2, 10: 3, 30: 3, 11: 4, 48: 4, 12: 5 };
 // The handle button each lever slot reports (seen on a real quadrant). Slot 6 has no button contacts.
 export const HANDLE_SLOT_BUTTON = { 1: 29, 2: 9, 3: 10, 4: 11, 5: 12 };
-// Metal contacts in each lever slot for the handle (counted on a real quadrant). What the third contact in slots 2-4
-// carries is not known yet.
+// Metal contacts in each lever slot for the handle (counted on a real quadrant).
 export const HANDLE_CONTACTS = { 1: 2, 2: 3, 3: 3, 4: 3, 5: 2, 6: 0 };
+// Slots 2-4 have a third contact. Bridging the bottom and middle contacts reports this button (seen on a real
+// quadrant); top + middle reports nothing on any slot. Slot 2's is #29, the same number as slot 1's handle button.
+export const HANDLE_SECOND_CONTACT = { 2: 29, 3: 30, 4: 48 };
 // Go-around (TOGA): a go-around handle's button reports the slot's button above (seen on a real quadrant in slots
 // 1-5; Sporty's sheet and RoystonS' notes agree). With no slot known, any slot's button counts. Apps (and the demo's
 // Teach button) can choose one number instead.

@@ -5,7 +5,7 @@
 //   index.html?mock=1&real=1    the same, but its picture behaves like a REAL quadrant's (for testing that path)
 //   index.html?flat=1           acts as if the browser had no WebGL (no 3D view, the word list carries everything)
 // Without any quadrant the page shows a pretend quadrant ("preview") you can click, so it works everywhere.
-import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, HANDLE_SLOT_BUTTON, BUTTON_BY_NUMBER } from '../src/index.js';
+import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, HANDLE_SLOT_BUTTON, HANDLE_SECOND_CONTACT, BUTTON_BY_NUMBER } from '../src/index.js';
 import { createAirplane, step, lightsFor, turnKnob, shownValue, pressApButton, moveFlaps, goAround, avionicsOn, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
 import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H, DEFAULT_HANDLES, HANDLE_CHOICES } from './picture.js';
 import { drawDisplay, displayHit, DISPLAY_W, DISPLAY_H } from './autopilot-display.js';
@@ -20,7 +20,9 @@ const quadrants = new ThrottleQuadrants(bus ? { hid: bus.hid, gamepads: bus.game
 const plane = createAirplane();
 const support = ThrottleQuadrants.support();
 const canUseHid = !!bus || (support.hid && support.secure);
-const SLOT_ORDER = [29, 9, 10, 11, 12];   // the handle button of slots 1-5 (protocol.js HANDLE_SLOT_BUTTON)
+// every handle button seen on a real quadrant, slot by slot: slot 1 #29; slot 2 #9 (+ #29 on its bottom+middle
+// contact); slot 3 #10 and #30; slot 4 #11 and #48; slot 5 #12 (protocol.js HANDLE_SLOT_BUTTON, HANDLE_SECOND_CONTACT)
+const SLOT_ORDER = [29, 9, 10, 30, 11, 48, 12];
 const GA_KEY = 'avioweave-throttle-quadrant.goAround';
 const HANDLES_KEY = 'avioweave-throttle-quadrant.handles';
 
@@ -80,8 +82,14 @@ function goAroundText() {
 // A button the picture does not draw on its own: the handle buttons, and any number the tables don't list
 const isOtherButton = (n) => n in HANDLE_BUTTONS || !BUTTON_BY_NUMBER[n];
 const SLOT_OF = Object.fromEntries(Object.entries(HANDLE_SLOT_BUTTON).map(([slot, n]) => [n, Number(slot)]));
-const otherName = (n) => (n in SLOT_OF ? `lever ${SLOT_OF[n]} handle button #${n}`
-  : n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]} second handle button #${n}? (from the sources, not seen yet)` : `button #${n}, not in the tables`);
+const SECOND_OF = Object.fromEntries(Object.entries(HANDLE_SECOND_CONTACT).map(([slot, n]) => [n, Number(slot)]));
+const slotsOf = (n) => [...new Set([SLOT_OF[n], SECOND_OF[n]].filter(Boolean))].sort();
+function otherName(n) {
+  if (n === 29) return 'lever 1 handle button #29 (also lever 2\'s bottom+middle contact)';
+  if (n in SLOT_OF) return `lever ${SLOT_OF[n]} handle button #${n}`;
+  if (n in SECOND_OF) return `lever ${SECOND_OF[n]} handle, bottom+middle contact #${n}`;
+  return `button #${n}, not in the tables`;
+}
 
 // One click of the autopilot knob: flash its DEC or INC half in the picture, change the selected number, log it
 function knobClick(q, label, delta, suffix = '') {
@@ -93,7 +101,7 @@ function knobClick(q, label, delta, suffix = '') {
 function handleButton(q, label, n, pressed, suffix = '') {
   if (isOtherButton(n)) {
     log(`${label}: #${n} ${pressed ? 'pressed' : 'released'} (${otherName(n)}${goAroundButtons.includes(n) ? ', go-around' : ''})${suffix}`);
-    if (!(n in SLOT_OF)) q.userData.seen.add(n);   // 30, 48 and unlisted numbers get a chip once seen
+    if (!SLOT_ORDER.includes(n)) q.userData.seen.add(n);   // unlisted numbers get a chip once seen
     if (pressed) q.userData.lastPress[n] = performance.now();
   }
   if (!pressed) return;
@@ -256,7 +264,8 @@ function drawOthers(q) {
     let c = el.children[i];
     if (!c || Number(c.dataset.n) !== n) { c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.n = n; el.insertBefore(c, el.children[i] || null); }
     // compact: "L5 #12 GA"; the full name ("lever 5 handle button #12") is in the tooltip and the log
-    const text = `${n in SLOT_OF ? `L${SLOT_OF[n]} ` : n in HANDLE_BUTTONS ? `L${HANDLE_BUTTONS[n]}? ` : ''}#${n}${goAroundButtons.includes(n) ? ' GA' : ''}`;
+    const slots = slotsOf(n);
+    const text = `${slots.length ? `L${slots.join('/L')} ` : ''}#${n}${goAroundButtons.includes(n) ? ' GA' : ''}`;
     if (c.textContent !== text) c.textContent = text;
     c.title = `${otherName(n)}${goAroundButtons.includes(n) ? ', counts as the go-around button' : ''}`;
     c.classList.toggle('on', pressed.has(n) || now - (q.userData.lastPress[n] || 0) < 300);

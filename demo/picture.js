@@ -7,7 +7,7 @@
 //     seven autopilot mode buttons HDG NAV APR REV ALT VS IAS, then the DEC / INC knob
 //   right of that strip: the AUTO PILOT button; below it the spring-loaded FLAPS paddle
 //   left wing: the three gear lights in a triangle (N on top, L and R below) and under them the GEAR lever (UP / DOWN)
-//   middle of the face: the seven toggle switches in a row, and under them the annunciator panel (2 rows of 7)
+//   middle of the face: the seven rocker switches in a row, and under them the annunciator panel (2 rows of 7)
 //   in front of the face: the six levers (forward = up in the picture) with the detent zone at the back end,
 //     and the pitch trim wheel standing on the left side
 export const PICTURE_W = 900, PICTURE_H = 640;
@@ -59,6 +59,7 @@ const ROW = { top: 374, line: 382, armed: 392, red: [430, 470, 510], flight: 537
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 const apBox = (i) => ({ x: AP.x + i * AP.gap, y: AP.y, w: AP.w, h: AP.h });
 const swBox = (i) => ({ x: SW.x + i * SW.pitch + (SW.pitch - SW.w) / 2, y: SW.y, w: SW.w, h: SW.h });
+const rockerBox = (b) => ({ x: b.x + 7, y: b.y + 4, w: b.w - 14, h: b.h - 8 });   // the rocker inside its bezel
 const annBox = (r, c) => ({ x: ANN.x + c * (ANN.w + ANN.gap), y: ANN.y + r * (ANN.h + ANN.gap), w: ANN.w, h: ANN.h });
 const modeY = (mode) => SELECTOR.top + MODES_TOP_DOWN.indexOf(mode) * SELECTOR.step;
 const leverX = (n) => LEVER.x + (n - 1) * LEVER.gap;
@@ -148,14 +149,26 @@ export function drawPicture(ctx, view) {
   ctx.fillStyle = C.dim; ctx.font = '600 11px system-ui';
   ctx.fillText('UP', GEAR.x + GEAR.w + 18, GEAR.y + 28); ctx.fillText('DOWN', GEAR.x + GEAR.w + 24, GEAR.y + GEAR.h - 28);
 
-  // --- seven toggle switches
+  // --- seven rocker switches, as on the real quadrant: a flat rectangular rocker in a bezel that tips up or down.
+  // The end that is pressed in is shaded dark; the other end stands out, lit from above. Up = top end pressed in.
+  // Before the first report (position unknown) the rocker is drawn level and grey.
   for (let i = 0; i < 7; i++) {
-    const b = swBox(i), pos = st.switches?.[i + 1], cx = b.x + b.w / 2;
-    ctx.fillStyle = C.part; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
+    const b = swBox(i), pos = st.switches?.[i + 1], cx = b.x + b.w / 2, r = rockerBox(b);
+    ctx.fillStyle = '#0b0d10'; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();     // bezel
     ctx.strokeStyle = C.partEdge; ctx.lineWidth = 2; ctx.stroke();
-    const cy = pos === 'up' ? b.y + 13 : pos === 'down' ? b.y + b.h - 13 : b.y + b.h / 2;
-    ctx.strokeStyle = pos ? '#c9d1d9' : '#555'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(cx, b.y + b.h / 2); ctx.lineTo(cx, cy); ctx.stroke();
-    circle(ctx, cx, cy, 7, pos ? C.text : '#555', null);
+    const half = r.h / 2;
+    for (const [end, y] of [['up', r.y], ['down', r.y + half]]) {
+      const pressed = pos === end, raised = pos && !pressed;
+      ctx.fillStyle = !pos ? '#4a5059' : pressed ? '#262a30' : '#c4cad1';
+      roundRect(ctx, r.x, y, r.w, half, 4); ctx.fill();
+      if (raised) {                                        // the standing-out end: a bright lip at its outer edge
+        ctx.fillStyle = '#eef1f4'; ctx.fillRect(r.x + 3, end === 'up' ? y + 1 : y + half - 4, r.w - 6, 3);
+      }
+      if (pressed) {                                       // shadow where it dips into the bezel
+        ctx.fillStyle = '#111317'; ctx.fillRect(r.x + 2, end === 'up' ? y + 1 : y + half - 4, r.w - 4, 3);
+      }
+    }
+    ctx.strokeStyle = '#0b0d10'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(r.x, r.y + half); ctx.lineTo(r.x + r.w, r.y + half); ctx.stroke();   // pivot line
     // label under the switch: number and name, the name's last word on a second line if it is long
     const words = `${i + 1} ${view.switchLabels?.[i + 1] || ''}`.trim().split(' ');
     const lines = words.join(' ').length > 11 && words.length > 2 ? [words.slice(0, -1).join(' '), words.at(-1)] : [words.join(' ')];
@@ -268,7 +281,8 @@ export function controlPoint(kind, name) {
   }
   if (kind === 'gearLight') return GEAR_LIGHTS[name];
   if (kind === 'apLight') { const b = name === 'AUTOPILOT' ? AUTOPILOT : apBox(AP_BUTTONS.indexOf(name)); return [b.x + b.w / 2, b.y + 8]; }
-  if (kind === 'switchKnob') { const b = swBox(name[0] - 1); return [b.x + b.w / 2, name[1] === 'up' ? b.y + 13 : b.y + b.h - 13]; }
+  // the middle of a rocker's top ('up') or bottom ('down') end, for tests
+  if (kind === 'switchEnd') { const r = rockerBox(swBox(name[0] - 1)); return [r.x + r.w / 2, name[1] === 'up' ? r.y + r.h / 4 : r.y + r.h * 3 / 4]; }
   if (kind === 'flapsPaddle') return [FLAPS.x + FLAPS.w / 2, name === 'up' ? FLAPS.y + 25 : name === 'down' ? FLAPS.y + FLAPS.h - 25 : FLAPS.y + FLAPS.h / 2];
   return null;
 }

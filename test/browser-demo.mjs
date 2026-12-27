@@ -93,8 +93,8 @@ check('engine off: LOW OIL PRESSURE, LOW VOLTS, VACUUM, LOW FUEL PRESSURE, MASTE
   ['LOW_OIL_PRESSURE', 'LOW_VOLTS', 'VACUUM', 'LOW_FUEL_PRESSURE', 'MASTER_CAUTION', 'PARKING_BRAKE'].every((n) => s.lights[n]) && !s.lights.DOOR, JSON.stringify(s.lights));
 check('gear down: three green gear lights', s.lights.GEAR_LEFT_GREEN && s.lights.GEAR_NOSE_GREEN && s.lights.GEAR_RIGHT_GREEN);
 check('page mirror = the bytes the pretend quadrant received', JSON.stringify(s.lights) === JSON.stringify(s.mock));
-let px = { volts: await pixel('#preview', 'annunciator', 'LOW_VOLTS', -30, -14), door: await pixel('#preview', 'annunciator', 'DOOR', -30, -14), gear: await pixel('#preview', 'gearLight', 'NOSE'), sw: await pixel('#preview', 'switchKnob', [1, 'up']) };
-check('picture: LOW VOLTS amber, DOOR dark, nose gear green, switch 1 drawn up', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150 && bright(px.sw), JSON.stringify(px));
+let px = { volts: await pixel('#preview', 'annunciator', 'LOW_VOLTS', -30, -14), door: await pixel('#preview', 'annunciator', 'DOOR', -30, -14), gear: await pixel('#preview', 'gearLight', 'NOSE'), swTop: await pixel('#preview', 'switchEnd', [1, 'up']), swBottom: await pixel('#preview', 'switchEnd', [1, 'down']) };
+check('picture: LOW VOLTS amber, DOOR dark, nose gear green, rocker 1 up (top end pressed in and dark, bottom end raised and light)', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150 && px.swTop[0] < 70 && bright(px.swBottom), JSON.stringify(px));
 await click('#preview', 'switch', 3);                      // STARTER up
 await page.waitForFunction(() => demo.plane.engine, null, { timeout: 5000 }).catch(() => {});
 await click('#preview', 'switch', 3);                      // STARTER down
@@ -160,11 +160,11 @@ await wait(300);
 s = await page.evaluate(() => [...document.querySelectorAll('#log li')].slice(0, 4).map((li) => li.textContent));
 check('log: "#12 pressed (lever 5 handle button #12, go-around)" and "#12 released" lines', s.some((t) => /#12 pressed \(lever 5 handle button #12, go-around\)/.test(t)) && s.some((t) => /#12 released/.test(t)), JSON.stringify(s));
 s = await page.evaluate(() => [...document.querySelectorAll('#previewOthers .chip')].map((c) => [c.textContent, c.title]));
-check('compact chips by slot (L1 #29 ... L5 #12 GA), full name in the tooltip; unseen #30/#48 not shown', JSON.stringify(s.map((c) => c[0])) === JSON.stringify(['L1 #29', 'L2 #9', 'L3 #10', 'L4 #11', 'L5 #12 GA']) && s[0][1] === 'lever 1 handle button #29' && /^lever 5 handle button #12, counts as the go-around button$/.test(s[4][1]), JSON.stringify(s));
-await page.evaluate(() => { const m = demo.previewBus.quadrants[0]; m.press(30); m.release(30); });
-await wait(300);
-s = await page.evaluate(() => [...document.querySelectorAll('#previewOthers .chip')].map((c) => c.textContent));
-check('an unconfirmed handle button (#30) gets a chip once seen ("L3? #30")', s.includes('L3? #30'), JSON.stringify(s));
+check('compact chips by slot (L1/L2 #29, L2 #9, L3 #10, L3 #30, L4 #11, L4 #48, L5 #12 GA), full name in the tooltip', JSON.stringify(s.map((c) => c[0])) === JSON.stringify(['L1/L2 #29', 'L2 #9', 'L3 #10', 'L3 #30', 'L4 #11', 'L4 #48', 'L5 #12 GA']) && /^lever 1 handle button #29 \(also lever 2's bottom\+middle contact\)$/.test(s[0][1]) && s[3][1] === 'lever 3 handle, bottom+middle contact #30' && /^lever 5 handle button #12, counts as the go-around button$/.test(s[6][1]), JSON.stringify(s));
+await page.evaluate(() => { const m = demo.previewBus.quadrants[0]; m.press(48); m.release(48); });
+await wait(200);
+s = await page.evaluate(() => [...document.querySelectorAll('#log li')].slice(0, 3).map((li) => li.textContent));
+check('#48 logs as "lever 4 handle, bottom+middle contact #48"', s.some((t) => /#48 pressed \(lever 4 handle, bottom\+middle contact #48\)/.test(t)), JSON.stringify(s));
 await click('#preview', 'switch', 5);                      // PARKING BRAKE off
 await click('#preview', 'gear', 'up');
 await wait(900);
@@ -320,8 +320,8 @@ await wait(300);
 s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0], v = demo.viewState(q); return { plane: { sw1: demo.plane.switches[1], lever: demo.plane.levers[1], gearDown: demo.plane.gearDown, mode: demo.plane.mode }, view: { sw1: v.switches[1], lever: v.levers[1], gear: v.gear, sel: v.selector }, hw: demo.bus.quadrants[0].switchPosition(1) }; });
 check('real quadrant picture: switch, lever, gear and selector clicks drive the airplane', s.plane.sw1 === true && Math.abs(s.plane.lever - 0.6) < 0.03 && s.plane.gearDown === false && s.plane.mode === 'VS', JSON.stringify(s.plane));
 check('real quadrant picture follows the clicks (hardware itself unchanged)', s.view.sw1 === 'up' && Math.abs(s.view.lever - 0.6) < 0.03 && s.view.gear === 'up' && s.view.sel === 'VS' && s.hw === 'down', JSON.stringify(s));
-px = await pixel(c1, 'switchKnob', [1, 'up']);
-check('picture: switch 1 drawn up after the on-screen click', bright(px), JSON.stringify(px));
+px = { top: await pixel(c1, 'switchEnd', [1, 'up']), bottom: await pixel(c1, 'switchEnd', [1, 'down']) };
+check('picture: rocker 1 drawn up after the on-screen click (top end pressed in)', px.top[0] < 70 && bright(px.bottom), JSON.stringify(px));
 await page.evaluate(() => { const m = demo.bus.quadrants[0]; m.setSwitch(1, 'up'); m.setSwitch(1, 'down'); m.setLever(1, 0.2); m.gear('up'); m.gear('down'); });
 await wait(300);
 s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0], v = demo.viewState(q); return { sw1: demo.plane.switches[1], lever: demo.plane.levers[1], gearDown: demo.plane.gearDown, view: [v.switches[1], v.levers[1], v.gear] }; });
