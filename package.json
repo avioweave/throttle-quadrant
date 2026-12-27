@@ -1,0 +1,36 @@
+{
+  "name": "@lewismoten/avioweave-throttle-quadrant",
+  "version": "0.1.0",
+  "description": "AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based flight simulator peripherals.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "keywords": [
+    "avioweave",
+    "webhid",
+    "flight-simulator",
+    "cockpit",
+    "throttle",
+    "throttle-quadrant"
+  ],
+  "author": "Lewis Moten",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lewismoten/avioweave-throttle-quadrant.git"
+  },
+  "homepage": "https://lewismoten.github.io/avioweave-throttle-quadrant/",
+  "bugs": {
+    "url": "https://github.com/lewismoten/avioweave-throttle-quadrant/issues"
+  }
+}

@@ -12,8 +12,10 @@ annunciator panel. Plain JavaScript modules (WebHID, with a Gamepad API fallback
 Works with the **Honeycomb Bravo Throttle Quadrant**, USB id `294B:1901`. Not made, endorsed or supported by
 Honeycomb; the name is used only to say which hardware this talks to.
 
-> Status: 0.1.0. Built from published documentation and tested against pretend (mock) quadrants only. **Not yet
-> tested on real hardware** (see Tested hardware). The light layout is documented by three permissively licensed
+**Live demo:** https://lewismoten.github.io/avioweave-throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
+
+> Status: 0.1.0, early. Built from published documentation and tested against pretend (mock) quadrants only. **Not
+> yet tested on real hardware** (see Tested hardware). The light layout is documented by three permissively licensed
 > projects that agree; the input side reads the device's own HID description, so it does not depend on guessed bytes.
 
 ## What the quadrant is
@@ -27,6 +29,26 @@ mean; the demo's pretend airplane is one example.
 
 This is what publicly available documentation and permissively licensed open-source projects show (see Sources).
 We did not and will not reverse engineer the manufacturer's driver or software.
+
+### What it looks like
+
+Described from the maker's product photos and published reviews (see Sources), as seen from the pilot's seat. The
+demo's picture follows this layout (not to scale):
+
+- **The front face** is a dark panel standing up behind the levers.
+  - Along its top runs the **autopilot strip**: on the left a small five-way rotary **selector** with its positions
+    printed beside it from top to bottom (ALT, VS, HDG, CRS, IAS); then seven square buttons in a row (HDG, NAV, APR,
+    REV, ALT, VS, IAS); then a round **knob** marked DEC (decrease) and INC (increase).
+  - To the right of that strip, on its own, sits the **AUTO PILOT** button. Below it, the white **FLAPS** paddle
+    moves up and down and springs back to the middle.
+  - On the left wing are the three **gear lights**, set in a triangle marked GEAR: N (nose wheel) on top, L (left)
+    and R (right) below. Under them is the **gear lever** in a vertical slot, UP at the top and DOWN at the bottom.
+  - In the middle, under the autopilot strip, is a row of **seven toggle switches**, and under those the
+    **annunciator panel**: two rows of seven labeled warning lights.
+- **The levers** come out of a curved box in front of the face: six slots, side by side, each lever sliding forward
+  (away from you) and back. Near the back end of each slot is the detent.
+- **The trim wheel** stands upright on the left side of the lever box, like a slice of a wheel: roll the top forward
+  for nose down, back for nose up.
 
 ### A tour of the controls, for people who have never flown
 
@@ -52,7 +74,7 @@ meanings:
   levers you lift. The sources disagree on which button number belongs to which handle (see the protocol section),
   so the library names them neutrally: `LEVER1_A`, `LEVER3_B` and so on.
 
-**The autopilot panel** (top row). An autopilot flies the airplane for you; these buttons tell it what to hold.
+**The autopilot strip** (top of the front face). An autopilot flies the airplane for you; these buttons tell it what to hold.
 Each button has a light that the computer turns on when that mode is active.
 
 - **AUTO PILOT** (`AUTOPILOT`): the master switch. Nothing else is flown automatically until this is on.
@@ -125,7 +147,8 @@ lights only) is a different product and is not covered.
 
 Quit any simulator and Honeycomb software first, so nothing else drives the lights.
 
-1. Serve the repo (`python3 -m http.server 8000`) and open `http://localhost:8000/` in Chrome.
+1. Open the [live demo](https://lewismoten.github.io/avioweave-throttle-quadrant/) in Chrome, or serve the repo
+   (`python3 -m http.server 8000`) and open `http://localhost:8000/`.
 2. Click **Connect quadrant**. The chooser should list the quadrant; pick it. A card appears, and the log shows a
    line like `open: … reports: 48 buttons, 6 axes; light report 4 bytes`. Write down those numbers.
 3. Before touching anything: does the picture already show the selector, the gear lever and the seven switches in
@@ -153,7 +176,8 @@ Quit any simulator and Honeycomb software first, so nothing else drives the ligh
 
 ## Try the demo
 
-Open `index.html` through any web server (static files, relative paths):
+Open the [live demo](https://lewismoten.github.io/avioweave-throttle-quadrant/), or serve `index.html` through any
+web server (static files, relative paths):
 
 ```sh
 python3 -m http.server 8000     # then open http://localhost:8000/
@@ -170,6 +194,28 @@ Without a quadrant the page shows a **pretend quadrant** you can click (buttons,
 the knob, switches, gear lever, flaps lever, DETENT boxes, trim wheel) and whose levers you can drag. Add `?mock=1`
 to the address for a pretend quadrant behind the Connect button (`&quadrants=2` for two): the same code path as a
 real quadrant.
+
+A real quadrant's picture can be clicked and dragged too. The quadrant itself can't be moved from the page, so the
+click flies the pretend airplane directly and the picture shows the on-screen position (the demo keeps it in
+`quadrant.userData`). As soon as you move that control on the hardware, the hardware wins again. Add `&real=1`
+after `?mock=1` to try this with a pretend quadrant.
+
+The page can only learn where the switches, gear lever and selector are from the quadrant's own reports. WebHID
+has no way to ask a device for its current input, so if the quadrant only reports changes, the picture shows "?"
+or the starting position until each control is moved once.
+
+## Install
+
+The package name is **`@lewismoten/avioweave-throttle-quadrant`**. It is plain ES modules with no build step, so you
+can also copy the `src/` folder into your project, or install straight from GitHub (it is not on the npm registry):
+
+```sh
+npm install github:lewismoten/avioweave-throttle-quadrant
+```
+
+```js
+import { ThrottleQuadrants } from '@lewismoten/avioweave-throttle-quadrant';
+```
 
 ## Connect, read the levers, set the lights
 
@@ -356,7 +402,7 @@ feature report 0 (padding with zeros), and at least 4.
 - **Amber gear lights:** only RoystonS shows red and green lit together making amber, and he warns it might shorten
   the lights' life. `setGear` allows `'amber'`; the demo never uses it.
 - **Handle buttons 9-12, 29, 30, 48:** the three sources describe the same buttons differently (TOGA, go-around,
-  reverser, "second function"). RoystonS' table is the most specific; the library uses neutral names until Lewis's
+  reverser, "second function"). RoystonS' table is the most specific; the library uses neutral names until a real
   quadrant confirms which is which.
 - **Axes:** see the lever table above. OpenFlight's 7-axis estimate disagrees with the other two and with the
   product page.
@@ -366,7 +412,8 @@ feature report 0 (padding with zeros), and at least 4.
 
 - That Chrome on macOS lists the quadrant in the WebHID chooser, and accepts the light feature report.
 - The real HID descriptor: how many buttons and axes it declares, their bit sizes, and the feature report length
-  (the demo log prints these on Connect).
+  (the demo log prints these on Connect). No public source gives it, so the mock's descriptor is made up (six
+  12-bit axes in 16-bit fields, 48 one-bit buttons, a 4-byte feature report); the library does not depend on it.
 - Which axis each lever is, and whether forward reads high or low.
 - Whether the quadrant sends a report as soon as it is opened (if not, switch, gear and selector positions show
   "?" until each is touched once).
@@ -390,7 +437,12 @@ Reimplemented from the documented behavior below; no code was copied from any of
 - Sporty's Pilot Shop, **"Honeycomb Bravo Throttle Quadrant Configuration for X-Plane 11"** (public PDF sheet
   "10503", hosted by iPad Pilot News; no license stated; only facts were used): button numbers 1-48 and axes 0-5.
 - Honeycomb, [Bravo Throttle Quadrant product page](https://flyhoneycomb.com/products/bravo-throttle-quadrant):
-  six levers, 7 switches, 14 indicator lights, GA and commercial handles, TOGA lever, gear lights, SKU.
+  six levers, 7 switches, 14 indicator lights, GA and commercial handles, TOGA lever, gear lights, SKU; its product
+  photos for the layout in "What it looks like" (looked at, not copied).
+- X-Plained, [Hardware Review: Honeycomb Bravo Throttle Quadrant](https://www.x-plained.com/hardware-review-honeycomb-bravo-throttle-quadrant/),
+  Key.Aero, [Honeycomb Aeronautical's Bravo Throttle Quadrant](https://www.key.aero/article/honeycomb-aeronauticals-bravo-throttle-quadrant),
+  and MSFS Setup's [printable Bravo map](https://msfssetup.com/guides/honeycomb-bravo-printable-keybind-map/):
+  where the selector, knob, AUTO PILOT button, gear lever, flaps paddle, switches and annunciator panel sit.
 - Chromium, `device/gamepad` (BSD-3-Clause): the 32-button limit (`kButtonsLengthCap`) and the axis order of the
   Gamepad API.
 - USB-IF, *Device Class Definition for HID 1.11* and *HID Usage Tables*: report descriptors, usage pages.
@@ -406,8 +458,9 @@ protocol manual that we could find.
 ## Tests
 
 ```sh
-node --test test/                 # library against the mock quadrants (no hardware, no browser)
-node test/browser-demo.mjs URL    # demo page smoke test with Playwright (clicks and drags on the pictures)
+npm test                                   # = node --test test/: library against the mock quadrants
+node test/browser-demo.mjs URL [shotsdir]  # demo page test with Playwright: real mouse clicks and drags on the
+                                           # pictures, screenshots into shotsdir; needs Playwright installed
 ```
 
 ## License
