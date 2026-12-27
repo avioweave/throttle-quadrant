@@ -5,7 +5,7 @@
 //   index.html?mock=1&real=1    the same, but its picture behaves like a REAL quadrant's (for testing that path)
 //   index.html?flat=1           acts as if the browser had no WebGL (no 3D view, the word list carries everything)
 // Without any quadrant the page shows a pretend quadrant ("preview") you can click, so it works everywhere.
-import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, GO_AROUND_BUTTONS, BUTTON_BY_NUMBER } from '../src/index.js';
+import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, HANDLE_SLOT_BUTTON, BUTTON_BY_NUMBER } from '../src/index.js';
 import { createAirplane, step, lightsFor, turnKnob, shownValue, pressApButton, moveFlaps, goAround, avionicsOn, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
 import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H, DEFAULT_HANDLES, HANDLE_CHOICES } from './picture.js';
 import { drawDisplay, displayHit, DISPLAY_W, DISPLAY_H } from './autopilot-display.js';
@@ -29,37 +29,59 @@ const HANDLES_KEY = 'avioweave-throttle-quadrant.handles';
 let handles = { ...DEFAULT_HANDLES };
 try { const v = JSON.parse(localStorage.getItem(HANDLES_KEY)); if (v) for (const n of LEVERS) if (v[n] in HANDLE_CHOICES) handles[n] = v[n]; } catch { /* none saved */ }
 function handlesSetting(box) {
-  box.innerHTML = '<summary>Handles fitted (how the pictures draw each lever)</summary><p></p>';
+  box.innerHTML = '<summary>Handles fitted (how the pictures draw each lever; the go-around handle\'s slot picks the go-around button) <span class="slot6note warnText" hidden></span></summary><p></p>';
   const row = box.querySelector('p');
   for (const n of LEVERS) {
     const label = document.createElement('label');
     label.innerHTML = `Lever ${n} <select data-lever="${n}">${Object.entries(HANDLE_CHOICES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
     const sel = label.querySelector('select'); sel.value = handles[n];
-    sel.onchange = () => { handles = { ...handles, [n]: sel.value }; try { localStorage.setItem(HANDLES_KEY, JSON.stringify(handles)); } catch { /* private mode */ } };
+    sel.onchange = () => { handles = { ...handles, [n]: sel.value }; try { localStorage.setItem(HANDLES_KEY, JSON.stringify(handles)); } catch { /* private mode */ } handlesChanged(); };
     row.append(label, ' ');
   }
-  const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Default';
-  reset.onclick = () => { handles = { ...DEFAULT_HANDLES }; try { localStorage.removeItem(HANDLES_KEY); } catch { /* */ } box.querySelectorAll('select').forEach((s) => { s.value = handles[s.dataset.lever]; }); };
+  const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Default'; reset.className = 'resetHandles';
+  reset.onclick = () => { handles = { ...DEFAULT_HANDLES }; try { localStorage.removeItem(HANDLES_KEY); } catch { /* */ } box.querySelectorAll('select').forEach((s) => { s.value = handles[s.dataset.lever]; }); handlesChanged(); };
   row.append(reset);
+  handlesChanged();
+}
+// Slot 6 has no metal contacts for a handle button (seen on a real quadrant): a go-around handle there can't report.
+const SLOT6_NOTE = 'slot 6 has no button contacts';
+function slot6Notes() {
+  const note = handles[6] === 'black-ga' ? SLOT6_NOTE : '';
+  document.querySelectorAll('.slot6note').forEach((el) => { el.textContent = note ? `(go-around handle: ${note})` : ''; el.hidden = !note; });
+}
+function handlesChanged() {
+  slot6Notes();
+  if (!taughtGoAround) setGoAround(null);   // the default follows the go-around handle
 }
 
 // ---------------------------------------------------------------- go-around button (which button numbers count)
-// Default: the first button on any handle (see GO_AROUND_BUTTONS in protocol.js). "Teach" stores one number instead.
-function loadGoAround() {
+// Default: the button of the slot the go-around handle is fitted in ("Handles fitted"; slot 1 = #29, 2 = #9, 3 = #10,
+// 4 = #11, 5 = #12, slot 6 none). "Teach" stores one number instead, until "Default".
+function loadTaught() {
   try { const v = JSON.parse(localStorage.getItem(GA_KEY)); if (Array.isArray(v) && v.length) return v.map(Number); } catch { /* none saved */ }
-  return [...GO_AROUND_BUTTONS];
+  return null;
 }
-let goAroundButtons = loadGoAround();
+const goAroundFromHandles = () => LEVERS.filter((n) => handles[n] === 'black-ga' && HANDLE_SLOT_BUTTON[n]).map((n) => HANDLE_SLOT_BUTTON[n]);
+let taughtGoAround = loadTaught();
+let goAroundButtons = taughtGoAround || goAroundFromHandles();
 let teachGoAround = null;                    // a function waiting for the next button press, while teaching
+/** list = taught button numbers, or null for the default (follow the go-around handle) */
 function setGoAround(list) {
-  goAroundButtons = list;
-  try { if (list === GO_AROUND_BUTTONS) localStorage.removeItem(GA_KEY); else localStorage.setItem(GA_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+  taughtGoAround = list;
+  goAroundButtons = list || goAroundFromHandles();
+  try { if (!list) localStorage.removeItem(GA_KEY); else localStorage.setItem(GA_KEY, JSON.stringify(list)); } catch { /* private mode */ }
   document.querySelectorAll('.gaNumbers').forEach((el) => { el.textContent = goAroundText(); });
 }
-const goAroundText = () => goAroundButtons.map((n) => '#' + n).join(', ');
+function goAroundText() {
+  if (taughtGoAround) return `${taughtGoAround.map((n) => '#' + n).join(', ')} (taught)`;
+  if (goAroundButtons.length) return `${goAroundButtons.map((n) => '#' + n).join(', ')} (go-around handle in slot ${goAroundButtons.map((n) => HANDLE_BUTTONS[n]).join(', ')})`;
+  return handles[6] === 'black-ga' ? `none: ${SLOT6_NOTE}` : 'none (no go-around handle fitted)';
+}
 // A button the picture does not draw on its own: the handle buttons, and any number the tables don't list
 const isOtherButton = (n) => n in HANDLE_BUTTONS || !BUTTON_BY_NUMBER[n];
-const otherName = (n) => (n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]} handle` : 'not in the tables');
+const SLOT_OF = Object.fromEntries(Object.entries(HANDLE_SLOT_BUTTON).map(([slot, n]) => [n, Number(slot)]));
+const otherName = (n) => (n in SLOT_OF ? `lever ${SLOT_OF[n]} handle button #${n}`
+  : n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]} second handle button #${n}? (from the sources, not seen yet)` : `button #${n}, not in the tables`);
 
 // One click of the autopilot knob: turn the knob in the picture, light DEC or INC, change the selected number, log it
 function knobClick(q, label, delta, suffix = '') {
@@ -70,7 +92,7 @@ function knobClick(q, label, delta, suffix = '') {
 }
 function handleButton(q, label, n, pressed, suffix = '') {
   if (isOtherButton(n)) {
-    log(`${label}: #${n} ${pressed ? 'pressed' : 'released'} (${otherName(n)})${suffix}`);
+    log(`${label}: #${n} ${pressed ? 'pressed' : 'released'} (${otherName(n)}${goAroundButtons.includes(n) ? ', go-around' : ''})${suffix}`);
     if (!(n in HANDLE_BUTTONS)) q.userData.seen.add(n);
     if (pressed) q.userData.lastPress[n] = performance.now();
   }
@@ -216,7 +238,7 @@ function clickable(canvas, controls) {
 // Every button the picture doesn't draw by itself (lever handle buttons, numbers the tables don't list) as a chip
 // that lights while it is held. Click a chip to press that button from the page.
 function otherButtons(q, box, controls) {
-  box.innerHTML = '<span class="hint" title="Buttons on the lever handles, and any button number the tables don\'t list. An empty handle slot reports nothing.">Other buttons:</span> <span class="chips"></span>';
+  box.innerHTML = '<span class="hint" title="Buttons on the lever handles, and any button number the tables don\'t list. An empty handle slot reports nothing; slot 6 has no button contacts.">Other buttons:</span> <span class="chips"></span> <span class="hint slot6note" hidden></span>';
   box.addEventListener('pointerdown', (e) => {
     const n = Number(e.target.dataset?.n); if (!n) return;
     controls.pressNumber(n);
@@ -224,6 +246,7 @@ function otherButtons(q, box, controls) {
     addEventListener('pointerup', up);
   });
   q.userData.others = box.querySelector('.chips');
+  slot6Notes();
 }
 function drawOthers(q) {
   const el = q.userData.others; if (!el) return;
@@ -232,9 +255,9 @@ function drawOthers(q) {
   list.forEach((n, i) => {
     let c = el.children[i];
     if (!c || Number(c.dataset.n) !== n) { c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.n = n; el.insertBefore(c, el.children[i] || null); }
-    const text = `#${n} ${n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]}` : '?'}${goAroundButtons.includes(n) ? ' GA' : ''}`;
+    const text = `${n in SLOT_OF ? `lever ${SLOT_OF[n]} handle button #${n}` : `#${n}?`}${goAroundButtons.includes(n) ? ' GA' : ''}`;
     if (c.textContent !== text) c.textContent = text;
-    c.title = `Button ${n}: ${otherName(n)}${goAroundButtons.includes(n) ? ', counts as the go-around button' : ''}`;
+    c.title = `${otherName(n)}${goAroundButtons.includes(n) ? ', counts as the go-around button' : ''}`;
     c.classList.toggle('on', pressed.has(n) || now - (q.userData.lastPress[n] || 0) < 300);
   });
 }
@@ -259,14 +282,14 @@ function leverSetup(q, box) {
   }
   // go-around: which handle button(s) count; Teach = press the button and the page learns its number
   const ga = document.createElement('p');
-  ga.innerHTML = 'Go-around button: <b class="gaNumbers"></b> <button type="button" class="teachGa">Teach</button> <button type="button" class="resetGa" title="Back to the first button on any handle (#29, #9-#12)">Default</button>';
+  ga.innerHTML = 'Go-around button: <b class="gaNumbers"></b> <button type="button" class="teachGa">Teach</button> <button type="button" class="resetGa" title="Back to the button of the slot the go-around handle is fitted in (Handles fitted)">Default</button>';
   ga.querySelector('.gaNumbers').textContent = goAroundText();
   const teachGa = ga.querySelector('.teachGa');
   teachGa.onclick = () => {
     teachGa.textContent = 'Press the go-around button now…';
     teachGoAround = (n) => { teachGoAround = null; setGoAround([n]); teachGa.textContent = 'Teach'; log(`go-around button is now #${n}`); };
   };
-  ga.querySelector('.resetGa').onclick = () => { teachGoAround = null; teachGa.textContent = 'Teach'; setGoAround(GO_AROUND_BUTTONS); };
+  ga.querySelector('.resetGa').onclick = () => { teachGoAround = null; teachGa.textContent = 'Teach'; setGoAround(null); };
   box.append(ga);
 }
 
@@ -328,7 +351,6 @@ $('apDisplay').addEventListener('pointerdown', (e) => {
   if (!hit) return;
   const c = activeControls();
   if (hit.kind === 'mode') c.setSelector(hit.mode);
-  if (hit.kind === 'button') { c.press(hit.name); setTimeout(() => c.release(hit.name), 150); }   // polled paths need a moment
 });
 previewBus.quadrants[0].setLever(2, 1); previewBus.quadrants[0].setLever(3, 1);   // propeller and mixture forward
 previewBus.quadrants[0].setSwitch(5, 'up');      // parking brake set, as an airplane is left
@@ -405,7 +427,7 @@ function tick() {
       `  |  Clicks counted: knob INC (#13) ${k.KNOB_UP} · DEC (#14) ${k.KNOB_DOWN} · trim up (#23) ${k.TRIM_UP} · down (#22) ${k.TRIM_DOWN}`;
   }
   const p = plane, s = p.selected, on = (b) => (b ? 'ON' : 'off');
-  drawDisplay(apCtx, { selected: p.selected, mode: p.mode, ap: p.ap, powered: avionicsOn(p), goAround: p.goAround > 0 });
+  drawDisplay(apCtx, { selected: p.selected, mode: p.mode, powered: avionicsOn(p), goAround: p.goAround > 0 });
   const gear = p.gearPos >= 1 ? 'down (3 green)' : p.gearPos <= 0 ? 'up' : 'moving (red)';
   const pct = (n) => `${Math.round((p.levers[n] ?? 0) * 100)}%`;
   $('readout').textContent = `Engine ${p.engine ? 'running' : p.cranking ? 'cranking…' : 'stopped'} · ${Math.round(p.rpm)} rpm · ${Math.round(p.speed)} kt${p.reverse ? ' · REVERSE' : ''} · gear ${gear} · flaps ${p.flaps} · trim ${p.trim > 0 ? '+' : ''}${p.trim}` +

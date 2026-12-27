@@ -13,7 +13,7 @@
 export const PICTURE_W = 900, PICTURE_H = 640;
 
 const AP_BUTTONS = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS'];
-const MODES_TOP_DOWN = ['ALT', 'VS', 'HDG', 'CRS', 'IAS'];             // as printed beside the selector
+export const MODES_TOP_DOWN = ['ALT', 'VS', 'HDG', 'CRS', 'IAS'];      // as printed beside the selector (the display uses it)
 const STRIP = { x: 185, y: 14, w: 550, h: 84 };
 const SELECTOR = { labelX: 207, top: 26, step: 15, x: 252, y: 56, r: 18 };
 const AP = { x: 286, y: 36, w: 46, h: 40, gap: 54 };
@@ -36,12 +36,22 @@ const LEVER = { x: 285, gap: 82, top: 368, bottom: 528, detentTop: 545, detentBo
 const HANDLE_HALF = 21, DETENT_HALF = 18;
 const TRIM_CLICKS_PER_TURN = 24;   // a guess: how many clicks the wheel makes per full turn (for the grey patch)
 // Handles fitted, per slot: 'blue' | 'red' | 'black' | 'black-ga' (black with a go-around button) | 'white' | 'none'.
-// Default = the test quadrant: blue, blue, red, red, no handle, go-around handle.
-export const DEFAULT_HANDLES = { 1: 'blue', 2: 'blue', 3: 'red', 4: 'red', 5: 'none', 6: 'black-ga' };
-export const HANDLE_CHOICES = { blue: 'blue', red: 'red', black: 'black', 'black-ga': 'black, go-around button', white: 'white', none: 'none (empty slot)' };
+// Default = the test quadrant as fitted now: blue, blue, red, red, go-around handle, empty slot 6.
+export const DEFAULT_HANDLES = { 1: 'blue', 2: 'blue', 3: 'red', 4: 'red', 5: 'black-ga', 6: 'none' };
+// The box holds 12 handles (retail listings for model HC003042): 6 general aviation (black, blue and red tips, one
+// with the go-around button) and 6 commercial (a speedbrake, 4 thrust levers with flip-up reverser triggers, and a
+// notched flap lever). 'white' stays for other handles.
+export const HANDLE_CHOICES = {
+  blue: 'blue', red: 'red', black: 'black', 'black-ga': 'black, go-around button', white: 'white',
+  speedbrake: 'commercial: speedbrake', thrust: 'commercial: thrust lever (reverser trigger)', flap: 'commercial: flap lever',
+  none: 'none (empty slot)',
+};
 const HANDLE_LOOK = {
   blue: { fill: '#2f6fdf', text: '#fff' }, red: { fill: '#d23b2f', text: '#fff' }, black: { fill: '#1b1f24', text: '#fff' },
   'black-ga': { fill: '#1b1f24', text: '#fff', button: true }, white: { fill: '#e8e6df', text: '#111' },
+  speedbrake: { fill: '#5b6168', text: '#fff', tag: 'SPD BRK' },
+  thrust: { fill: '#8d939b', text: '#111', trigger: true },
+  flap: { fill: '#b9bec4', text: '#111', notches: true },
 };
 // Heights of the printed marks on the face beside the slots (same rows on every strip)
 const ROW = { top: 374, line: 382, armed: 392, red: [430, 470, 510], flight: 537, detent: [553, 577] };
@@ -64,7 +74,7 @@ const C = { face: '#16191d', edge: '#3a4048', part: '#262b31', partEdge: '#4a515
  * Draw the quadrant.
  * view: { state: quadrant.state (or the demo's merged view of it), shown: lights { NAME: bool } | null, canLight,
  *         trimTurns, flaps (notches, 0-3), switchLabels { 1: 'BATTERY' }, leverLabels { 1: 'throttle' },
- *         handles { 1: 'blue', ..., 5: 'none' } (see DEFAULT_HANDLES) }
+ *         handles { 1: 'blue', ..., 6: 'none' } (see DEFAULT_HANDLES) }
  */
 export function drawPicture(ctx, view) {
   const st = view.state || {};
@@ -186,6 +196,9 @@ export function drawPicture(ctx, view) {
         ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1; ctx.stroke();
         ctx.fillStyle = h.text; ctx.font = '700 10px system-ui'; ctx.fillText(`${Math.round(v * 100)}%`, x + (h.button ? 5 : 0), y + 1);
         if (h.button) circle(ctx, x - HANDLE_HALF + 8, y, 4.5, '#8b949e', '#111');   // the go-around button on the handle
+        if (h.trigger) { ctx.fillStyle = '#2b3036'; roundRect(ctx, x - 12, y + 11, 24, 6, 2); ctx.fill(); }   // flip-up reverser trigger
+        if (h.notches) { ctx.fillStyle = '#6b7178'; for (let k = -2; k <= 2; k++) ctx.fillRect(x + k * 8 - 1.5, y - 11, 3, 5); }   // notched top
+        if (h.tag) { ctx.fillStyle = C.dim; ctx.font = '600 8px system-ui'; ctx.fillText(h.tag, x, y + 18); }
       }
       // a button on this handle held (go-around, reverser...): a yellow dot on the handle's corner
       if ((HANDLE[n] || []).some((b) => st.pressed?.has?.(b))) circle(ctx, x + HANDLE_HALF - 2, y - 10, 6, C.pick, '#111');
@@ -193,6 +206,7 @@ export function drawPicture(ctx, view) {
     ctx.fillStyle = C.text; ctx.font = '700 13px system-ui'; ctx.fillText(String(n), x, LEVER.top - 44);
     ctx.fillStyle = C.dim; ctx.font = '11px system-ui';
     ctx.fillText(fitted[n] === 'none' ? 'no handle' : view.leverLabels?.[n] || '', x, LEVER.top - 28);
+    if (n === 6 && fitted[6] === 'black-ga') { ctx.fillStyle = C.pick; ctx.font = '600 9px system-ui'; ctx.fillText('no button contacts', x, LEVER.top - 16); }
     if (v === null || v === undefined) ctx.fillText('—', x, (LEVER.top + LEVER.bottom) / 2);   // not reported yet
   }
   ctx.fillStyle = C.dim; ctx.font = '10px system-ui'; ctx.textAlign = 'right';
@@ -259,7 +273,7 @@ export function controlPoint(kind, name) {
 
 // The marks printed on the face between the slots, as on the test quadrant (left to right):
 //   1|2 DOWN, a line, ARMED, three red lines, the thick white flight-detent line, a red line in the detent zone, UP
-//   2|3 a white line, then three red lines with white twins joined by a line on the left, two red detent lines joined
+//   2|3 a white line, then three white ticks joined by a vertical line (a white-only bracket), two red detent lines joined
 //   3|4 a 45 to 0 scale (1-degree ticks, longer every 5) from the third line down to the last detent line
 //   4|5 the mirror image of 2|3          5|6 FLAP UP, 0 2 5 10 15 25 30 40, FLAP DOWN in the detent zone
 //   right of 6: a line with ticks for 0, 1, 2, 3 and Full at the bottom
@@ -274,13 +288,13 @@ function drawScales(ctx) {
   text('DOWN', m, ROW.top); hline(m - 12, m + 12, ROW.line, WHITE_M); text('ARMED', m, ROW.armed);
   for (const y of ROW.red) hline(m - 10, m + 10, y, RED_M);
   hline(m - 14, m + 14, ROW.flight, WHITE_M, 3.5); hline(m - 10, m + 10, ROW.detent[0], RED_M); text('UP', m, ROW.detent[1] + 2);
-  // 2|3 and its mirror 4|5: white line, red lines with white twins joined on one side, two joined red detent lines
-  // (side = +1: red marks on the left, white on the right; the mirror strip swaps them)
+  // 2|3 and its mirror 4|5: white line, a white-only bracket of three ticks, two joined red detent lines
+  // (side = +1: bracket's vertical line on the left; the mirror strip puts it on the right)
   for (const [n, side] of [[2, 1], [4, -1]]) {
     m = mid(n);
-    const redEnd = m - side * 12, whiteEnd = m + side * 12, whiteStart = m + side * 4;
+    const redEnd = m - side * 12, whiteEnd = m + side * 12, whiteStart = m - side * 8;   // bracket centered
     hline(redEnd, whiteEnd, ROW.line, WHITE_M);
-    for (const y of ROW.red) { hline(redEnd, m - side * 2, y, RED_M); hline(whiteStart, whiteEnd, y, WHITE_M); }
+    for (const y of ROW.red) hline(whiteStart, m + side * 8, y, WHITE_M);   // white only: no red ticks beside these
     vline(whiteStart, ROW.red[0], ROW.red[2], WHITE_M);
     for (const y of ROW.detent) hline(redEnd, whiteEnd, y, RED_M);
     vline(redEnd, ROW.detent[0], ROW.detent[1], RED_M);

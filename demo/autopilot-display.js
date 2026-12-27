@@ -1,29 +1,31 @@
 // autopilot-display.js - an on-screen autopilot display for the throttle quadrant.
 //
-// The quadrant has the autopilot's controls (the IAS / CRS / HDG / VS / ALT selector, the DEC / INC knob and the
-// HDG NAV APR REV ALT VS IAS AUTO PILOT buttons with their lights) but no display of its own. This draws one on the
-// page: the five numbers the autopilot holds, the one the selector points at highlighted, and the eight mode lights.
-// Look and digits follow the AvioWeave Multi Panel demo (https://github.com/lewismoten/avioweave-multi-panel,
-// demo/picture.js, MIT, same author): red 7-segment digits on a black window, amber button caps, a white AP cap.
+// The quadrant has the autopilot's controls (the ALT / VS / HDG / CRS / IAS selector, the DEC / INC knob and the
+// mode buttons, whose own lights show which modes are on) but no digital display. This draws one on the page: the
+// five numbers the autopilot holds, left to right in the selector's printed top-to-bottom order (picture.js
+// MODES_TOP_DOWN), with the one the selector points at framed. Look and digits follow the AvioWeave Multi Panel demo
+// (https://github.com/lewismoten/avioweave-multi-panel, demo/picture.js, MIT, same author): red 7-segment digits on a
+// black window.
 //
-//   drawDisplay(ctx, { selected: { ALT, VS, IAS, HDG, CRS }, mode: 'HDG' | null, ap: { HDG: true, ... },
-//                      powered: true, goAround: false })
-//   displayHit(x, y)   -> { kind: 'mode', mode } | { kind: 'button', name } | null   (for clicks on the display)
-export const DISPLAY_W = 660, DISPLAY_H = 172;
+//   drawDisplay(ctx, { selected: { ALT, VS, IAS, HDG, CRS }, mode: 'HDG' | null, powered: true, goAround: false })
+//   displayHit(x, y)   -> { kind: 'mode', mode } | null   (click a readout to point the selector at it)
+import { MODES_TOP_DOWN } from './picture.js';
 
-// The five readouts, left to right: label, how many digit cells, how the value is written into them
-const READOUTS = [
-  { mode: 'ALT', cells: 5, text: (v) => String(v) },
-  { mode: 'VS', cells: 5, text: (v) => (v < 0 ? '-' : '') + String(Math.abs(v)) },
-  { mode: 'IAS', cells: 3, text: (v) => String(v) },
-  { mode: 'HDG', cells: 3, text: (v) => String(v).padStart(3, '0') },
-  { mode: 'CRS', cells: 3, text: (v) => String(v).padStart(3, '0') },
-];
-const BUTTONS = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS', 'AUTOPILOT'];
+export const DISPLAY_W = 660, DISPLAY_H = 120;
+
+// How many digit cells each readout has, and how its value is written into them
+const FORMAT = {
+  ALT: { cells: 5, text: (v) => String(v) },
+  VS: { cells: 5, text: (v) => (v < 0 ? '-' : '') + String(Math.abs(v)) },
+  HDG: { cells: 3, text: (v) => String(v).padStart(3, '0') },
+  CRS: { cells: 3, text: (v) => String(v).padStart(3, '0') },
+  IAS: { cells: 3, text: (v) => String(v) },
+};
+export const READOUT_ORDER = [...MODES_TOP_DOWN];          // ALT, VS, HDG, CRS, IAS: same as the knob's list
+const READOUTS = READOUT_ORDER.map((mode) => ({ mode, ...FORMAT[mode] }));
 const DIGIT = { w: 20, h: 42, pitch: 25, t: 4 };
 const WINDOW = { x: 12, y: 26, w: DISPLAY_W - 24, h: 82 };
-const BTN = { y: 120, w: 72, h: 40, gap: 8 };
-const RED = '#ff4a2f', RED_OFF = '#331410', AMBER = '#ffa53a', AMBER_OFF = '#4a3018', WHITE = '#f4f4ee', WHITE_OFF = '#4a4c50';
+const RED = '#ff4a2f', RED_OFF = '#331410', AMBER = '#ffa53a';
 const PICK = '#ffd166';
 
 // Where each readout sits: spread evenly across the window
@@ -32,10 +34,6 @@ const readoutBox = (i) => {
   let x = WINDOW.x + GAP;
   for (let k = 0; k < i; k++) x += READOUTS[k].cells * DIGIT.pitch + GAP;
   return { x: x - 8, y: WINDOW.y + 4, w: READOUTS[i].cells * DIGIT.pitch + 11, h: WINDOW.h - 8 };
-};
-const buttonBox = (i) => {
-  const total = BUTTONS.length * BTN.w + (BUTTONS.length - 1) * BTN.gap;
-  return { x: (DISPLAY_W - total) / 2 + i * (BTN.w + BTN.gap), y: BTN.y, w: BTN.w, h: BTN.h };
 };
 
 export function drawDisplay(ctx, view) {
@@ -63,26 +61,18 @@ export function drawDisplay(ctx, view) {
     for (let c = 0; c < r.cells; c++) digit(ctx, text[c], b.x + 8 + c * DIGIT.pitch, b.y + 24);
   });
 
-  // the eight mode buttons: the cap glows when its light is on (AP white, the rest amber), as on the multi panel
-  BUTTONS.forEach((name, i) => {
-    const b = buttonBox(i), lit = on && !!view.ap?.[name], ap = name === 'AUTOPILOT';
-    ctx.fillStyle = lit ? (ap ? WHITE : AMBER) : (ap ? WHITE_OFF : AMBER_OFF); roundRect(ctx, b.x, b.y, b.w, b.h, 5); ctx.fill();
-    ctx.fillStyle = lit ? '#16191d' : '#c9d1d9'; ctx.font = '700 13px system-ui';
-    ctx.fillText(ap ? 'AP' : name, b.x + b.w / 2, b.y + b.h / 2 + 1);
-  });
   ctx.restore();
 }
 
-/** Display coordinates -> what is there: a readout (choose that mode) or a mode button. */
+/** Display coordinates -> the readout there (click it to point the selector at that mode), or null. */
 export function displayHit(x, y) {
   for (let i = 0; i < READOUTS.length; i++) { const b = readoutBox(i); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'mode', mode: READOUTS[i].mode }; }
-  for (let i = 0; i < BUTTONS.length; i++) { const b = buttonBox(i); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'button', name: BUTTONS[i] }; }
   return null;
 }
-/** The middle of a readout or button, for tests: displayPoint('mode', 'HDG'), displayPoint('button', 'NAV'). */
+/** The middle of a readout's digits, for tests: displayPoint('mode', 'HDG'). */
 export function displayPoint(kind, name) {
-  const b = kind === 'mode' ? readoutBox(READOUTS.findIndex((r) => r.mode === name)) : buttonBox(BUTTONS.indexOf(name));
-  return [b.x + b.w / 2, b.y + b.h / 2 + (kind === 'mode' ? 8 : 0)];
+  const b = readoutBox(READOUTS.findIndex((r) => r.mode === name));
+  return [b.x + b.w / 2, b.y + b.h / 2 + 8];
 }
 
 // 7-segment digit, segments a-g the usual way (a top, b top right, c bottom right, d bottom, e bottom left,

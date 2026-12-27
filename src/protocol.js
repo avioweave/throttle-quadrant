@@ -66,10 +66,16 @@ export const BUTTON_BY_NUMBER = Object.fromEntries(BUTTONS.map((b) => [b.number,
 export const AP_BUTTONS = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS', 'AUTOPILOT'];
 // Buttons on the lever handles, and the lever each sits on. Which ones exist depends on the handles fitted (the
 // quadrant comes with general aviation and airliner handle sets); an empty handle slot reports nothing at all.
+// 29 and 9-12 seen on a real quadrant (a go-around handle moved slot to slot); 30 and 48 only from the sources.
 export const HANDLE_BUTTONS = { 29: 1, 9: 2, 10: 3, 30: 3, 11: 4, 48: 4, 12: 5 };
-// Go-around (TOGA): Sporty's sheet names buttons 9-12 "TOGA button" and 29 "lever 1 TOGA"; RoystonS' notes call 9-12
-// the "go-around button" on the general aviation handles. So by default the first button on any handle counts as
-// go-around. Apps (and the demo's Teach button) can choose one number instead.
+// The handle button each lever slot reports (seen on a real quadrant). Slot 6 has no button contacts.
+export const HANDLE_SLOT_BUTTON = { 1: 29, 2: 9, 3: 10, 4: 11, 5: 12 };
+// Metal contacts in each lever slot for the handle (counted on a real quadrant). What the third contact in slots 2-4
+// carries is not known yet.
+export const HANDLE_CONTACTS = { 1: 2, 2: 3, 3: 3, 4: 3, 5: 2, 6: 0 };
+// Go-around (TOGA): a go-around handle's button reports the slot's button above (seen on a real quadrant in slots
+// 1-5; Sporty's sheet and RoystonS' notes agree). With no slot known, any slot's button counts. Apps (and the demo's
+// Teach button) can choose one number instead.
 export const GO_AROUND_BUTTONS = [29, 9, 10, 11, 12];
 export const SELECTOR_MODES = ['IAS', 'CRS', 'HDG', 'VS', 'ALT'];   // the five positions of the rotary selector
 export const LEVERS = [1, 2, 3, 4, 5, 6];

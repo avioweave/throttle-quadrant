@@ -75,9 +75,10 @@ meanings:
   **reverser** levers you lift. The handles plug onto the levers, so which buttons exist depends on which handles are
   fitted: a lever with a plain handle, or a slot with no handle at all, reports nothing. The sources disagree on which
   button number belongs to which handle (see the protocol section), so the library names them neutrally (`LEVER1_A`,
-  `LEVER3_B` and so on) and lists them in `HANDLE_BUTTONS`. `GO_AROUND_BUTTONS` (29, 9, 10, 11, 12: the first button
-  on any handle) is the default go-around set, from Sporty's sheet ("TOGA button") and RoystonS' notes
-  ("go-around button" on the general aviation handles). The demo's **Teach** button lets you pick yours.
+  `LEVER3_B` and so on) and lists them in `HANDLE_BUTTONS`. `HANDLE_SLOT_BUTTON` gives the button each slot reports (seen
+  on a real quadrant: slot 1 = 29, 2 = 9, 3 = 10, 4 = 11, 5 = 12; slot 6 has no button contacts) and
+  `HANDLE_CONTACTS` the contacts counted in each slot. `GO_AROUND_BUTTONS` (all five) is for apps that don't know
+  where the go-around handle sits. The demo's **Teach** button lets you pick yours.
 
 **The autopilot strip** (top of the front face). An autopilot flies the airplane for you; these buttons tell it what to hold.
 Each button has a light that the computer turns on when that mode is active.
@@ -140,19 +141,19 @@ cockpit components into a unified experience.
 
 ## Tested hardware
 
-Written for the Honeycomb Bravo Throttle Quadrant (Honeycomb's product page lists SKU **HC003042**; the model on
-the unit's label has not been checked yet), USB vendor `0x294B`, product `0x1901`. The smaller "Bravo Lite" (gear
+Written for the Honeycomb Bravo Throttle Quadrant (Honeycomb's product page lists SKU **HC003042**; the tested unit
+is printed model HC003042), USB vendor `0x294B`, product `0x1901`. The smaller "Bravo Lite" (gear
 lights only) is a different product and is not covered.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome (through a USB-C hub) | Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6. Knob being fixed; handle buttons being checked. |
+| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6, the go-around handle button in slots 1-5. Knob being fixed. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
 ### What we learned on real hardware
 
-First session, macOS + Chrome, the quadrant plugged in through a USB-C hub:
+Model HC003042 (printed on the unit), macOS + Chrome, plugged in through a USB-C hub:
 
 | Part | Seen on a real quadrant |
 | --- | --- |
@@ -163,7 +164,35 @@ First session, macOS + Chrome, the quadrant plugged in through a USB-C hub:
 | Toggle switches 1-7 | all respond |
 | Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused) |
 | Autopilot knob (DEC / INC) | **being fixed**: the picture showed nothing when it turned. The demo now turns the pictured knob, lights DEC or INC, changes the selected number and logs one line per click, and the card's raw line counts the clicks of buttons 13 and 14 |
-| Go-around button on a handle | pressed, but the demo showed nothing. The demo now shows every handle button (and any number the tables don't list) in an **Other buttons** strip and the log, and can learn the go-around button |
+| Go-around button on a handle | works in slots 1-5: the same handle moved slot to slot reports #29, #9, #10, #11, #12 (table below). In slot 6 it reports nothing: that slot has no button contacts |
+
+#### Lever handle slots
+
+Seen on a real quadrant (the handle button numbers by moving one go-around handle from slot to slot; the contacts by
+looking into each slot):
+
+| Slot | Handle button | Metal contacts in the slot |
+| --- | --- | --- |
+| 1 | #29 | 2 |
+| 2 | #9 | 3 |
+| 3 | #10 | 3 |
+| 4 | #11 | 3 |
+| 5 | #12 | 2 |
+| 6 | none | 0 (a handle fitted here can't report a button; expected, not a fault) |
+
+Open question: what the third contact in slots 2-4 carries. The sources list buttons 30 and 48 as second handle
+buttons; neither has been seen yet.
+
+The box holds 12 handles, according to retail listings for model HC003042
+([Newegg](https://www.newegg.com/p/N82E16826858005): "12 x Throttle Levers";
+[Aircraft Spruce](https://www.aircraftspruce.com/catalog/pspages/honeycombbravo.php): "Throttle Levers (Twelve)"):
+6 general aviation handles (black, blue and red tips, one with the TOGA / go-around button) and 6 commercial
+handles (a speedbrake, 4 thrust levers with flip-up thrust reverser triggers, and a notched flap lever). That fits the
+gray handles that lock together (the thrust levers) and the flap-shaped handle found with the test quadrant; none of
+the commercial handles has been tried yet. Which button a reverser trigger sends is not confirmed: RoystonS' notes
+say buttons 9-12 are the "reverser lever" on the commercial handles (the slot's button), and the triggers probably
+use the 3-contact slots 2-4, but neither is seen on a real quadrant. Fit one, pull its trigger and watch the
+**Other buttons** strip or the log for the number.
 
 The quadrant has no avionics switch, so the demo's avionics (autopilot lights and display) come on with switch 1,
 the BATTERY. Switch 7 stays a plain lamp test.
@@ -218,17 +247,18 @@ lights, and each knob click turns the pictured knob, lights its DEC or INC half 
 points at (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, wrapping 359 → 000).
 
 Next to the picture is an **autopilot display**. The quadrant has the autopilot's controls (selector, knob, mode
-buttons with lights) but no display of its own, so the page draws one, styled after the
-[AvioWeave Multi Panel](https://github.com/lewismoten/avioweave-multi-panel) demo's display: ALT, VS, IAS, HDG and
-CRS in red 7-segment digits, the one the selector points at framed in yellow, and the eight mode buttons as lit caps.
-It is dark until the battery (and so the avionics) is on. Click a number to point the selector at it, or a button
-to switch that mode; the quadrant's own button lights follow.
+buttons whose own lights show the modes) but no digital display, so the page draws one, styled after the
+[AvioWeave Multi Panel](https://github.com/lewismoten/avioweave-multi-panel) demo's display: ALT, VS, HDG, CRS and
+IAS in red 7-segment digits, left to right in the order printed beside the selector (top to bottom), with the one
+the selector points at framed in yellow. It is dark until the battery (and so the avionics) is on. Click a number to
+point the selector at it.
 
-The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, an empty slot, then
-a handle with a go-around button) and the marks printed beside the slots: DOWN / ARMED / UP, the flight-detent line
+The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, a handle with a
+go-around button, then an empty slot 6) and the marks printed beside the slots: DOWN / ARMED / UP, the flight-detent line
 and red detent-zone lines, a 45 to 0 degree scale, FLAP UP 0 2 5 10 15 25 30 40 FLAP DOWN, and 0 1 2 3 Full. The
 trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** below the readout to match your
-own quadrant (blue, red, black, black with a go-around button, white, or none per lever; kept in the browser). An
+own quadrant (blue, red, black, black with a go-around button, white, the commercial speedbrake, thrust lever with
+reverser trigger or flap lever, or none per lever; kept in the browser). An
 empty slot's lever still reports its axis.
 
 Beside it, a **3D airplane** (a retractable-gear single, seen in a hangar from behind the left wing; a View menu
@@ -252,9 +282,11 @@ build step; the library in `src/` still has no dependencies.
 
 Under each picture, **Other buttons** lists the lever handle buttons (and any button number the tables don't list
 once it is pressed); each one lights while held and logs `#N pressed` / `#N released`. A handle with no button,
-or an empty handle slot, reports nothing. Pressing the go-around button gives full power and flaps 1 for five
-seconds with a GO AROUND banner. By default the first button on any handle counts (#29, #9-#12); open **Lever
-setup**, click **Teach** next to Go-around button and press yours to use just that one (kept in the browser).
+or an empty handle slot, reports nothing. Each chip is named by slot (`lever 1 handle button #29` … `lever 5 handle button #12`). Pressing
+the go-around button gives full power and flaps 1 for five seconds with a GO AROUND banner. By default the
+go-around button is the one of the slot where **Handles fitted** puts the go-around handle (slot 5 = #12 on the test
+quadrant); with it in slot 6 the page notes that slot 6 has no button contacts. To pick a number yourself, open
+**Lever setup**, click **Teach** next to Go-around button and press it (kept in the browser; **Default** goes back).
 
 Without a quadrant the page shows a **pretend quadrant** you can click (buttons, selector labels, the two halves of
 the knob, switches, gear lever, flaps lever, DETENT boxes, trim wheel) and whose levers you can drag. Add `?mock=1`
@@ -329,8 +361,8 @@ quadrants.reconnect();                                // next visit: reopens all
 - `createMockQuadrants(n, opts)`: pretend quadrants for tests (`setLever`, `axis`, `press`, `release`, `click`,
   `hold`, `detent`, `setSelector`, `turnKnob`, `trim`, `flaps`, `gear`, `setSwitch`, `raw`, `lights`, `reports`,
   `asGamepad`, `unplug`, `plugIn`).
-- Tables: `BUTTONS`, `HANDLE_BUTTONS` (handle button number → lever), `GO_AROUND_BUTTONS` (default go-around
-  set), `LIGHTS`, `ANNUNCIATORS`, `DEFAULT_LEVERS`.
+- Tables: `BUTTONS`, `HANDLE_BUTTONS` (handle button number → lever), `HANDLE_SLOT_BUTTON` (slot → button,
+  seen on a real quadrant), `HANDLE_CONTACTS`, `GO_AROUND_BUTTONS` (any slot's button), `LIGHTS`, `ANNUNCIATORS`, `DEFAULT_LEVERS`.
 - Pure helpers: `buildLightReport`, `decodeLightReport`, `gearLights`, `decodeButtons`, `findMovedAxis` (protocol.js);
   `inputLayout`, `decodeInputReport`, `featureLength` (hid-report.js); `gamepadFrame` (gamepad.js).
 
@@ -473,8 +505,8 @@ feature report 0 (padding with zeros), and at least 4.
 - **Amber gear lights:** only RoystonS shows red and green lit together making amber, and he warns it might shorten
   the lights' life. `setGear` allows `'amber'`; the demo never uses it.
 - **Handle buttons 9-12, 29, 30, 48:** the three sources describe the same buttons differently (TOGA, go-around,
-  reverser, "second function"). RoystonS' table is the most specific; the library uses neutral names until a real
-  quadrant confirms which is which.
+  reverser, "second function"). On a real quadrant a go-around handle reports 29, 9, 10, 11, 12 in slots 1-5
+  (`HANDLE_SLOT_BUTTON`); 30 and 48 are still unseen. The library keeps neutral names (`LEVER1_A` …).
 - **Axes:** see the lever table above. OpenFlight's 7-axis estimate disagrees with the other two and with the
   product page.
 - **Early USB ids** `04D8:E6D5`: OpenFlight only.
@@ -487,8 +519,7 @@ feature report 0 (padding with zeros), and at least 4.
 - Which axis each lever is, and whether forward reads high or low.
 - Whether the quadrant sends a report as soon as it is opened (if not, switch, gear and selector positions show
   "?" until each is touched once).
-- What the handle buttons 9-12, 29, 30 and 48 are on each set of handles, and which number the go-around button on
-  the test quadrant's handle sends.
+- What buttons 30 and 48 are, and what the third contact in slots 2-4 carries.
 - Whether the knob's clicks arrive as buttons 13 and 14 (the demo's raw line now counts them).
 - That the Gamepad API path sees the quadrant under the id `… (Vendor: 294b Product: 1901)` in Chrome.
 
@@ -511,6 +542,9 @@ Reimplemented from the documented behavior below; no code was copied from any of
 - Honeycomb, [Bravo Throttle Quadrant product page](https://flyhoneycomb.com/products/bravo-throttle-quadrant):
   six levers, 7 switches, 14 indicator lights, GA and commercial handles, TOGA lever, gear lights, SKU; its product
   photos for the layout in "What it looks like" (looked at, not copied).
+- Retail listings for model HC003042: [Newegg](https://www.newegg.com/p/N82E16826858005) and
+  [Aircraft Spruce](https://www.aircraftspruce.com/catalog/pspages/honeycombbravo.php) (box contents: 12 handles,
+  6 general aviation with a TOGA / go-around button, 6 commercial with flaps, speedbrake and thrust reversers).
 - X-Plained, [Hardware Review: Honeycomb Bravo Throttle Quadrant](https://www.x-plained.com/hardware-review-honeycomb-bravo-throttle-quadrant/),
   Key.Aero, [Honeycomb Aeronautical's Bravo Throttle Quadrant](https://www.key.aero/article/honeycomb-aeronauticals-bravo-throttle-quadrant),
   and MSFS Setup's [printable Bravo map](https://msfssetup.com/guides/honeycomb-bravo-printable-keybind-map/):

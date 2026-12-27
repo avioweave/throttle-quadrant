@@ -63,3 +63,4 @@ a { color: #79c0ff; }
 .chip.on { background: #ffd166; color: #111; border-color: #ffd166; }
 .banner { background: #ffb000; color: #111; font-weight: 800; letter-spacing: 0.08em; text-align: center; padding: 6px; border-radius: 6px; margin: 6px 0; }
 .handles label { margin-right: 10px; font-size: 13px; white-space: nowrap; }
+.warnText { color: #ffd166; font-weight: 600; }

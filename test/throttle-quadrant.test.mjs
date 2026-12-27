@@ -176,9 +176,13 @@ test('knob: every rising edge counts, also one-report pulses, back-to-back click
 
 test('handle buttons and button numbers the tables do not list still arrive as button events', async () => {
   const { quadrants } = await setup();
-  const { HANDLE_BUTTONS, GO_AROUND_BUTTONS } = await import('../src/index.js');
+  const { HANDLE_BUTTONS, GO_AROUND_BUTTONS, HANDLE_SLOT_BUTTON, HANDLE_CONTACTS } = await import('../src/index.js');
   assert.deepEqual(Object.keys(HANDLE_BUTTONS).map(Number).sort((a, b) => a - b), [9, 10, 11, 12, 29, 30, 48]);
   assert.ok(GO_AROUND_BUTTONS.every((n) => n in HANDLE_BUTTONS));
+  // seen on a real quadrant: a go-around handle reports #29, #9, #10, #11, #12 in slots 1-5; slot 6 has no contacts
+  assert.deepEqual(HANDLE_SLOT_BUTTON, { 1: 29, 2: 9, 3: 10, 4: 11, 5: 12 });
+  assert.deepEqual(HANDLE_CONTACTS, { 1: 2, 2: 3, 3: 3, 4: 3, 5: 2, 6: 0 });
+  for (const [slot, n] of Object.entries(HANDLE_SLOT_BUTTON)) assert.equal(HANDLE_BUTTONS[n], Number(slot));
   const q = await quadrants.connect(); await settle();
   const btn = collect(q, 'button');
   q.handleFrame({ buttons: new Set([...q.state.pressed, 60]), axes: { ...q.state.axes } });
