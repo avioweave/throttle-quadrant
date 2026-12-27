@@ -1,0 +1,15 @@
+body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+header, main { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+h1 small, h3 small { color: #8b949e; font-weight: 400; }
+button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #3a4048; background: #21262d; color: #e6edf3; cursor: pointer; }
+button:hover { background: #30363d; }
+#connect { background: #ffd166; color: #000; border-color: #ffd166; font-weight: 700; }
+.hint { color: #8b949e; font-size: 13px; }
+.readout, .raw { font-family: ui-monospace, monospace; font-size: 13px; background: #161b22; padding: 8px 10px; border-radius: 6px; }
+.card { margin: 14px 0; padding: 10px 12px; border: 1px solid #30363d; border-radius: 10px; background: #0f141a; }
+.card h3 { display: inline-block; margin: 0 8px 6px 0; }
+canvas { display: block; width: 100%; max-width: 900px; height: auto; touch-action: none; }
+.levers table { border-collapse: collapse; margin: 6px 0; }
+.levers td, .levers th { padding: 3px 10px; text-align: left; border-bottom: 1px solid #21262d; }
+select { font: inherit; background: #21262d; color: #e6edf3; border: 1px solid #3a4048; border-radius: 4px; }
+.log { font-family: ui-monospace, monospace; font-size: 13px; color: #c9d1d9; padding-left: 18px; }

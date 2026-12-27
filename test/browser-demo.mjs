@@ -1,0 +1,158 @@
+// Browser smoke test for the demo page (headless Chromium via Playwright).
+//   python3 -m http.server 8765 &   then   node test/browser-demo.mjs http://127.0.0.1:8765/ [out-dir]
+// Clicks and drags on the pictures with the real mouse, so every input goes through the library exactly like a
+// real quadrant's reports would (mock HID device -> HID descriptor decoding -> ThrottleQuadrant events -> pretend
+// airplane -> setLights -> feature report). Prints a pass/fail count and exits non-zero on any failure.
+// require() honors NODE_PATH (ESM imports don't), so a shared Playwright install works: NODE_PATH=... node ...
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const base = process.argv[2] || 'http://127.0.0.1:8765/';
+const out = process.argv[3] || '.';
+let pass = 0, fail = 0;
+const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+// mouse helpers: picture coordinates -> page coordinates of a given canvas
+async function point(selector, kind, name) {
+  return page.evaluate(async ([selector, kind, name]) => {
+    const { controlPoint, PICTURE_W, PICTURE_H } = await import('./demo/picture.js');
+    const [x, y] = controlPoint(kind, name);
+    const el = document.querySelector(selector);
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    return [r.left + x * r.width / PICTURE_W, r.top + y * r.height / PICTURE_H];
+  }, [selector, kind, name]);
+}
+async function click(selector, kind, name, holdMs = 0) {
+  const [x, y] = await point(selector, kind, name);
+  await page.mouse.move(x, y); await page.mouse.down();
+  if (holdMs) await page.waitForTimeout(holdMs);
+  await page.mouse.up();
+}
+async function drag(selector, lever, from, to) {
+  const [x1, y1] = await point(selector, 'lever', [lever, from]);
+  const [, y2] = await point(selector, 'lever', [lever, to]);
+  await page.mouse.move(x1, y1); await page.mouse.down();
+  await page.mouse.move(x1, y2, { steps: 8 }); await page.mouse.up();
+}
+// color of one pixel of a canvas at a control's picture coordinates
+async function pixel(selector, kind, name, dx = 0, dy = 0) {
+  return page.evaluate(async ([selector, kind, name, dx, dy]) => {
+    const { controlPoint } = await import('./demo/picture.js');
+    let [x, y] = controlPoint(kind, name);
+    x += dx; y += dy;
+    return [...document.querySelector(selector).getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data];
+  }, [selector, kind, name, dx, dy]);
+}
+const wait = (ms = 250) => page.waitForTimeout(ms);
+
+// ---- 1. no quadrant: the pretend preview quadrant flies the pretend airplane
+await page.goto(base);
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+const ui = await page.evaluate(() => ({ connect: !document.getElementById('connectBox').hidden, preview: !document.getElementById('previewBox').hidden }));
+check('preview quadrant visible without hardware', ui.preview);
+check('Connect shown (Chromium has WebHID on localhost)', ui.connect);
+let s = await page.evaluate(() => ({ lights: demo.preview.shown, mock: demo.previewBus.quadrants[0].lights }));
+check('battery off: every light dark', s.lights && Object.values(s.lights).every((v) => !v), JSON.stringify(s.lights));
+await click('#preview', 'switch', 1);                      // BATTERY up
+await wait(400);
+s = await page.evaluate(() => ({ sw: demo.plane.switches[1], lights: demo.preview.shown, mock: demo.previewBus.quadrants[0].lights }));
+check('switch 1 (BATTERY) up turns the pretend battery on', s.sw === true);
+check('engine off: LOW OIL PRESSURE, LOW VOLTS, VACUUM, LOW FUEL PRESSURE, MASTER CAUTION, PARKING BRAKE lit',
+  ['LOW_OIL_PRESSURE', 'LOW_VOLTS', 'VACUUM', 'LOW_FUEL_PRESSURE', 'MASTER_CAUTION', 'PARKING_BRAKE'].every((n) => s.lights[n]) && !s.lights.DOOR, JSON.stringify(s.lights));
+check('gear down: three green gear lights', s.lights.GEAR_LEFT_GREEN && s.lights.GEAR_NOSE_GREEN && s.lights.GEAR_RIGHT_GREEN);
+check('page mirror = the bytes the pretend quadrant received', JSON.stringify(s.lights) === JSON.stringify(s.mock));
+let px = { volts: await pixel('#preview', 'annunciator', 'LOW_VOLTS', -50, -16), door: await pixel('#preview', 'annunciator', 'DOOR', -50, -16), gear: await pixel('#preview', 'gearLight', 'NOSE') };
+check('picture: LOW VOLTS drawn amber, DOOR dark, nose gear green', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150, JSON.stringify(px));
+await click('#preview', 'switch', 3);                      // STARTER up
+await page.waitForFunction(() => demo.plane.engine, null, { timeout: 5000 }).catch(() => {});
+await click('#preview', 'switch', 3);                      // STARTER down
+await wait(400);
+s = await page.evaluate(() => ({ engine: demo.plane.engine, lights: demo.preview.shown }));
+check('holding switch 3 (STARTER) starts the engine; oil/volts/vacuum lights go out', s.engine && !s.lights.LOW_OIL_PRESSURE && !s.lights.LOW_VOLTS && !s.lights.VACUUM && !s.lights.STARTER_ENGAGED, JSON.stringify(s));
+await drag('#preview', 1, 0, 0.8);
+await wait(1500);
+s = await page.evaluate(() => ({ lever: demo.plane.levers[1], q: demo.preview.state.levers[1], rpm: demo.plane.rpm }));
+check('dragging lever 1 (throttle) to 80% moves the throttle and the rpm', Math.abs(s.lever - 0.8) < 0.03 && s.rpm > 1400, JSON.stringify(s));
+await click('#preview', 'button', 'AUTOPILOT');
+await click('#preview', 'button', 'HDG');
+await click('#preview', 'selector', 'HDG');
+await click('#preview', 'knob', -1); await click('#preview', 'knob', -1);
+await wait(300);
+s = await page.evaluate(() => ({ ap: demo.plane.ap, hdg: demo.plane.selected.HDG, mode: demo.plane.mode, lights: demo.preview.shown }));
+check('AUTO PILOT and HDG buttons light their lights', s.ap.AUTOPILOT && s.ap.HDG && s.lights.AUTOPILOT && s.lights.HDG && !s.lights.NAV, JSON.stringify(s.ap));
+check('selector on HDG, knob -2: heading 360 -> 358', s.mode === 'HDG' && s.hdg === 358, JSON.stringify(s));
+px = { ap: await pixel('#preview', 'apLight', 'AUTOPILOT'), nav: await pixel('#preview', 'apLight', 'NAV') };
+check('picture: AUTO PILOT light green, NAV dark', px.ap[1] > 200 && px.nav[1] < 80, JSON.stringify(px));
+await click('#preview', 'switch', 5);                      // PARKING BRAKE off
+await click('#preview', 'gear', 'up');
+await wait(900);
+s = await page.evaluate(() => demo.preview.shown);
+check('gear lever up: gear lights red while the gear moves', s.GEAR_LEFT_RED && s.GEAR_NOSE_RED && s.GEAR_RIGHT_RED && !s.GEAR_NOSE_GREEN, JSON.stringify(s));
+await wait(3000);
+s = await page.evaluate(() => demo.preview.shown);
+check('gear up and stowed: gear lights dark', !s.GEAR_LEFT_RED && !s.GEAR_NOSE_GREEN && !s.GEAR_RIGHT_RED);
+await click('#preview', 'flaps', 'down', 120); await click('#preview', 'flaps', 'down', 120);
+await click('#preview', 'trim', +1); await click('#preview', 'trim', +1); await click('#preview', 'trim', -1);
+await click('#preview', 'detent', 1);
+await wait(300);
+s = await page.evaluate(() => ({ flaps: demo.plane.flaps, trim: demo.plane.trim, reverse: demo.plane.reverse, lever: demo.plane.levers[1], fl: demo.preview.state.flaps }));
+check('flaps lever down twice = notch 2 and springs back to center; trim +1', s.flaps === 2 && s.fl === 'center' && s.trim === 1, JSON.stringify(s));
+check('lever 1 past its detent: reverse, lever at 0', s.reverse === true && s.lever === 0, JSON.stringify(s));
+await page.locator('#preview').scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${out}/demo-preview.png`, fullPage: true });
+
+// ---- 2. ?mock=1: a pretend quadrant through Connect, with lever setup and light test
+await page.goto(base + '?mock=1');
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+await page.click('#connect');
+await page.waitForFunction(() => document.querySelectorAll('#quadrantList .card').length === 1, null, { timeout: 10000 });
+check('one quadrant card after Connect; preview hidden', await page.evaluate(() => document.getElementById('previewBox').hidden));
+const c1 = '#quadrantList .card:nth-child(1) canvas';
+await wait(300);
+s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0]; return { sel: q.state.selector, gear: q.state.gear, sw: q.state.switches }; });
+check('first report: selector ALT, gear down, every switch down', s.sel === 'ALT' && s.gear === 'down' && Object.values(s.sw).every((p) => p === 'down'), JSON.stringify(s));
+await click(c1, 'switch', 1); await click(c1, 'switch', 6);
+await wait(400);
+s = await page.evaluate(() => ({ mock: demo.bus.quadrants[0].lights, raw: document.querySelector('#quadrantList .raw').textContent }));
+check('BATTERY + DOOR switches: DOOR and MASTER CAUTION lit on the quadrant', s.mock?.DOOR && s.mock?.MASTER_CAUTION, JSON.stringify(s.mock));
+check('raw readout lists held buttons (switch 1 up = 34, switch 6 up = 44)', /Buttons held:.*\b34\b.*\b44\b/.test(s.raw), s.raw);
+await page.click('#quadrantList .card summary');
+await page.click('#quadrantList .card tbody tr:nth-child(4) .teach');
+await drag(c1, 4, 0, 0.9);
+await wait(300);
+s = await page.evaluate(() => ({ axis: demo.quadrants.quadrants[0].levers[4], sel: document.querySelector('#quadrantList .card tbody tr:nth-child(4) select').value }));
+check('Teach lever 4, then move it: the table picks axis Ry', s.axis === 'Ry' && s.sel === 'Ry', JSON.stringify(s));
+await page.click('#quadrantList .card .identify');
+await wait(300);
+s = await page.evaluate(() => demo.bus.quadrants[0].lights);
+check('Light test turns every light on (gear lights green, not red)', s && Object.entries(s).every(([k, v]) => v === !/^GEAR_.*_RED$/.test(k)), JSON.stringify(s));
+await page.screenshot({ path: `${out}/demo-mock.png`, fullPage: true });
+await wait(3000);
+await page.click('#quadrantList .card .forget');
+await wait(300);
+check('Disconnect & forget removes the card and brings back the preview', await page.evaluate(() => document.querySelectorAll('#quadrantList .card').length === 0 && !document.getElementById('previewBox').hidden));
+
+// ---- 3. ?mock=1, game controller path: levers and buttons, no lights, no switches
+await page.goto(base + '?mock=1');
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+await page.click('#useGamepad');
+await page.waitForFunction(() => document.querySelectorAll('#quadrantList .card').length === 1, null, { timeout: 10000 });
+await drag(c1, 1, 0, 0.5);
+await click(c1, 'button', 'NAV', 120);              // the Gamepad API is polled: a press must last a moment
+await wait(300);
+s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0]; return { source: q.source, canLight: q.canLight, lever: demo.plane.levers[1], nav: demo.plane.ap.NAV, sw: q.state.switches[1], test: document.querySelector('#quadrantList .identify').hidden, reports: demo.bus.quadrants[0].reports.length }; });
+check('game controller: lever 1 and NAV button arrive', s.source === 'gamepad' && Math.abs(s.lever - 0.5) < 0.05 && s.nav === true, JSON.stringify(s));
+check('game controller: no lights sent, no Light test, switches unknown', !s.canLight && s.reports === 0 && s.test && s.sw === null, JSON.stringify(s));
+await page.screenshot({ path: `${out}/demo-gamepad.png`, fullPage: true });
+
+check('no page errors', errors.length === 0, errors.join(' | '));
+console.log(`\nbrowser demo: ${pass} passed, ${fail} failed`);
+await browser.close();
+process.exit(fail ? 1 : 0);

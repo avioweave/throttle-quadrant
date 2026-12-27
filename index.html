@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvioWeave Throttle Quadrant demo</title>
+<link rel="stylesheet" href="demo/style.css">
+</head>
+<body>
+<header>
+  <h1>AvioWeave Throttle Quadrant <small>demo</small></h1>
+  <p>A tiny pretend airplane, flown from a USB throttle quadrant (USB 294B:1901, works with the Honeycomb Bravo
+     Throttle Quadrant). The quadrant only reports its levers, buttons and switches and shows the lights this page
+     sends; the airplane lives in the page. Try it: switch 1 (BATTERY) up, then hold switch 3 (STARTER) up until the
+     engine runs, and watch the warning lights go out. Push lever 1 (throttle) forward, release switch 5 (PARKING
+     BRAKE), then raise the gear: red while it moves, dark when it is up.</p>
+</header>
+
+<main>
+  <p id="readout" class="readout"></p>
+
+  <section id="connectBox" hidden>
+    <button type="button" id="connect">Connect quadrant</button>
+    <button type="button" id="forgetAll" title="Disconnect every quadrant and make the browser forget them">Forget all quadrants</button>
+    <button type="button" id="useGamepad" hidden title="Read the quadrant as a game controller: no lights, no toggle switches">Use as game controller instead</button>
+    <span class="hint">Pick the quadrant in the browser's window. The lights and the seven switches need Connect (WebHID).</span>
+  </section>
+  <p id="noHid" hidden>This browser can't talk to USB HID devices, so the lights can't be set. The pretend
+    quadrant below always works; to read a real quadrant here, press <b>Use as game controller</b> (levers and most
+    buttons) or open this page in <b>Chrome</b> or <b>Edge</b> on a computer (over https or localhost).
+    <button type="button" onclick="document.getElementById('useGamepad').click()">Use as game controller</button></p>
+
+  <section id="quadrantList"></section>
+
+  <section id="previewBox" class="card">
+    <h3>Pretend quadrant <small>(click it: buttons, selector labels, knob halves, switches, gear, flaps, drag the levers, DETENT boxes, trim wheel)</small></h3>
+    <canvas id="preview" width="900" height="615"></canvas>
+  </section>
+
+  <section>
+    <h3>Lever, button and switch log</h3>
+    <ul id="log" class="log"></ul>
+  </section>
+</main>
+<script type="module" src="demo/main.js"></script>
+</body>
+</html>
