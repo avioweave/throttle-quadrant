@@ -112,7 +112,8 @@ library reports `up`, `down` and `center`.
 without you pushing. One event per click: +1 nose up, -1 nose down.
 
 **The seven toggle switches.** Plain up/down rocker switches, numbered 1 to 7 left to right, for anything you like
-(the demo draws them as rockers: the end pressed in is shaded dark, so up = top end pressed in):
+(the demo draws them as dark rockers with a small light notch on the end that is pressed in: notch at the top =
+up):
 lights, fuel pump, battery. The library reports each one as `up` or `down`.
 
 **The annunciator panel** (14 warning lights). "Annunciator" just means "announcer": each light announces one
@@ -278,8 +279,8 @@ IAS in red 7-segment digits, left to right in the order printed beside the selec
 the selector points at framed in yellow. It is dark until the battery (and so the avionics) is on. Click a number to
 point the selector at it.
 
-The seven switches are drawn as rocker switches like the real ones: a flat rocker that tips up or down, its
-pressed-in end shaded dark and the label below. The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, a handle with a
+The seven switches are drawn as rocker switches like the real ones: a dark rocker that tips up or down, the
+pressed-in end slightly darker and marked with a small light notch (notch at the top = up), the label below. The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, a handle with a
 go-around button, then an empty slot 6) and the marks printed beside the slots: DOWN / ARMED / UP, the flight-detent line
 and red detent-zone lines, a 45 to 0 degree scale, FLAP UP 0 2 5 10 15 25 30 40 FLAP DOWN, and 0 1 2 3 Full. The
 trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** under the picture to match your

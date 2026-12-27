@@ -74,6 +74,8 @@ async function displayPixel(kind, name, dx = 0, dy = 0) {
     return [...document.getElementById('apDisplay').getContext('2d').getImageData(Math.round(x + dx), Math.round(y + dy), 1, 1).data];
   }, [kind, name, dx, dy]);
 }
+// a rocker: the pressed-in end carries a light notch; the raised end is dark gray plastic (never white or bright)
+const rockerUp = (top, bottom) => top[0] > 150 && top[1] > 150 && top[2] > 150 && Math.max(bottom[0], bottom[1], bottom[2]) < 90;
 const bright = (px) => px[0] > 180 && px[1] > 180 && px[2] > 180;
 const wait = (ms = 250) => page.waitForTimeout(ms);
 
@@ -94,7 +96,9 @@ check('engine off: LOW OIL PRESSURE, LOW VOLTS, VACUUM, LOW FUEL PRESSURE, MASTE
 check('gear down: three green gear lights', s.lights.GEAR_LEFT_GREEN && s.lights.GEAR_NOSE_GREEN && s.lights.GEAR_RIGHT_GREEN);
 check('page mirror = the bytes the pretend quadrant received', JSON.stringify(s.lights) === JSON.stringify(s.mock));
 let px = { volts: await pixel('#preview', 'annunciator', 'LOW_VOLTS', -30, -14), door: await pixel('#preview', 'annunciator', 'DOOR', -30, -14), gear: await pixel('#preview', 'gearLight', 'NOSE'), swTop: await pixel('#preview', 'switchEnd', [1, 'up']), swBottom: await pixel('#preview', 'switchEnd', [1, 'down']) };
-check('picture: LOW VOLTS amber, DOOR dark, nose gear green, rocker 1 up (top end pressed in and dark, bottom end raised and light)', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150 && px.swTop[0] < 70 && bright(px.swBottom), JSON.stringify(px));
+check('picture: LOW VOLTS amber, DOOR dark, nose gear green, rocker 1 up (notch on the pressed-in top end, raised bottom end dark gray, nothing bright)', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150 && rockerUp(px.swTop, px.swBottom), JSON.stringify(px));
+px = { top: await pixel('#preview', 'switchEnd', [2, 'up']), bottom: await pixel('#preview', 'switchEnd', [2, 'down']) };
+check('picture: rocker 2 down (notch on the bottom end, top end dark gray)', rockerUp(px.bottom, px.top), JSON.stringify(px));
 await click('#preview', 'switch', 3);                      // STARTER up
 await page.waitForFunction(() => demo.plane.engine, null, { timeout: 5000 }).catch(() => {});
 await click('#preview', 'switch', 3);                      // STARTER down
@@ -321,7 +325,7 @@ s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0], v = demo.
 check('real quadrant picture: switch, lever, gear and selector clicks drive the airplane', s.plane.sw1 === true && Math.abs(s.plane.lever - 0.6) < 0.03 && s.plane.gearDown === false && s.plane.mode === 'VS', JSON.stringify(s.plane));
 check('real quadrant picture follows the clicks (hardware itself unchanged)', s.view.sw1 === 'up' && Math.abs(s.view.lever - 0.6) < 0.03 && s.view.gear === 'up' && s.view.sel === 'VS' && s.hw === 'down', JSON.stringify(s));
 px = { top: await pixel(c1, 'switchEnd', [1, 'up']), bottom: await pixel(c1, 'switchEnd', [1, 'down']) };
-check('picture: rocker 1 drawn up after the on-screen click (top end pressed in)', px.top[0] < 70 && bright(px.bottom), JSON.stringify(px));
+check('picture: rocker 1 drawn up after the on-screen click (notch on the top end)', rockerUp(px.top, px.bottom), JSON.stringify(px));
 await page.evaluate(() => { const m = demo.bus.quadrants[0]; m.setSwitch(1, 'up'); m.setSwitch(1, 'down'); m.setLever(1, 0.2); m.gear('up'); m.gear('down'); });
 await wait(300);
 s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0], v = demo.viewState(q); return { sw1: demo.plane.switches[1], lever: demo.plane.levers[1], gearDown: demo.plane.gearDown, view: [v.switches[1], v.levers[1], v.gear] }; });
