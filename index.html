@@ -10,38 +10,46 @@
 <body>
 <header>
   <h1>AvioWeave Throttle Quadrant <small>demo</small></h1>
-  <p>A tiny pretend airplane, flown from a USB throttle quadrant (USB 294B:1901). The quadrant only reports its
-     levers, buttons and switches and shows the lights this page sends; the airplane lives in the page. No quadrant?
-     Use the picture below: click it and drag its levers.</p>
-  <p class="hint">Try it: switch 1 (BATTERY) up, then hold switch 3 (STARTER) up until the engine runs and the warning
-     lights go out (or click it up, wait, click it down). Push lever 1 (throttle) forward, flip switch 5 (PARKING BRAKE)
-     down, then raise the gear: red while it moves, dark when it is up.
-     <a href="https://github.com/lewismoten/avioweave-throttle-quadrant">Source and documentation</a></p>
+  <section id="connectBox" hidden>
+    <button type="button" id="connect" title="Pick the quadrant in the browser's window. The lights and the seven switches need this (WebHID).">Connect quadrant</button>
+    <button type="button" id="forgetAll" title="Disconnect every quadrant and make the browser forget them">Forget all</button>
+    <button type="button" id="useGamepad" hidden title="Read the quadrant as a game controller: no lights, no toggle switches">Use as game controller</button>
+  </section>
+  <a class="src" href="https://github.com/lewismoten/avioweave-throttle-quadrant">Source and documentation</a>
 </header>
+<p id="noHid" hidden>This browser can't talk to USB HID devices, so the lights can't be set. The pretend
+  quadrant below always works; to read a real quadrant here, press <b>Use as game controller</b> (levers and most
+  buttons) or open this page in <b>Chrome</b> or <b>Edge</b> on a computer (over https or localhost).
+  <button type="button" onclick="document.getElementById('useGamepad').click()">Use as game controller</button></p>
 
 <main>
-  <p id="readout" class="readout"></p>
+  <div class="stage">
+    <div class="col-quadrant">
+      <section id="quadrantList"></section>
+      <section id="previewBox" class="card">
+        <h3>Pretend quadrant <small>click and drag it</small></h3>
+        <canvas id="preview" class="pic" width="900" height="640"></canvas>
+        <div id="previewOthers" class="others"></div>
+        <p class="hint">Click the buttons, switches, gear, flaps, DETENT boxes, selector labels, knob halves and trim
+          wheel; drag the levers.</p>
+      </section>
+    </div>
+    <div class="col-airplane">
+      <section id="apBox">
+        <canvas id="apDisplay" width="660" height="172" title="Click a number to point the selector at it; click a button to switch that mode"></canvas>
+      </section>
+    </div>
+  </div>
+
   <p id="goAround" class="banner" hidden>GO AROUND: full power, flaps 1</p>
-
-  <section id="connectBox" hidden>
-    <button type="button" id="connect">Connect quadrant</button>
-    <button type="button" id="forgetAll" title="Disconnect every quadrant and make the browser forget them">Forget all quadrants</button>
-    <button type="button" id="useGamepad" hidden title="Read the quadrant as a game controller: no lights, no toggle switches">Use as game controller instead</button>
-    <span class="hint">Pick the quadrant in the browser's window. The lights and the seven switches need Connect (WebHID).</span>
-  </section>
-  <p id="noHid" hidden>This browser can't talk to USB HID devices, so the lights can't be set. The pretend
-    quadrant below always works; to read a real quadrant here, press <b>Use as game controller</b> (levers and most
-    buttons) or open this page in <b>Chrome</b> or <b>Edge</b> on a computer (over https or localhost).
-    <button type="button" onclick="document.getElementById('useGamepad').click()">Use as game controller</button></p>
-
-  <section id="quadrantList"></section>
-
-  <section id="previewBox" class="card">
-    <h3>Pretend quadrant <small>(click the buttons, switches, gear, flaps, DETENT boxes, selector labels, knob halves and trim wheel; drag the levers)</small></h3>
-    <canvas id="preview" width="900" height="640"></canvas>
-    <div id="previewOthers" class="others"></div>
-  </section>
-
+  <p id="readout" class="readout"></p>
+  <details id="handlesBox" class="handles"></details>
+  <p class="hint">A tiny pretend airplane, flown from a USB throttle quadrant (USB 294B:1901). The quadrant only
+     reports its levers, buttons and switches and shows the lights this page sends; the airplane lives in the page.
+     Try it: switch 1 (BATTERY) up (the avionics come on with it), then hold switch 3 (STARTER) up until the engine
+     runs and the warning lights go out (or click it up, wait, click it down). Push lever 1 (throttle) forward, flip
+     switch 5 (PARKING BRAKE) down, then raise the gear: red while it moves, dark when it is up. Turn the selector and
+     the knob to change the autopilot numbers.</p>
   <section>
     <h3>Lever, button and switch log</h3>
     <ul id="log" class="log"></ul>

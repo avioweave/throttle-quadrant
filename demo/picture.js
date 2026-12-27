@@ -33,6 +33,18 @@ const GEAR = { x: 65, y: 140, w: 60, h: 145 };
 const BODY = { x: 150, y: 305, w: 620, h: 325 };
 const TRIM = { x: 162, y: 345, w: 48, h: 250 };
 const LEVER = { x: 285, gap: 82, top: 368, bottom: 528, detentTop: 545, detentBottom: 585, half: 28 };
+const HANDLE_HALF = 21, DETENT_HALF = 18;
+const TRIM_CLICKS_PER_TURN = 24;   // a guess: how many clicks the wheel makes per full turn (for the grey patch)
+// Handles fitted, per slot: 'blue' | 'red' | 'black' | 'black-ga' (black with a go-around button) | 'white' | 'none'.
+// Default = the test quadrant: blue, blue, red, red, no handle, go-around handle.
+export const DEFAULT_HANDLES = { 1: 'blue', 2: 'blue', 3: 'red', 4: 'red', 5: 'none', 6: 'black-ga' };
+export const HANDLE_CHOICES = { blue: 'blue', red: 'red', black: 'black', 'black-ga': 'black, go-around button', white: 'white', none: 'none (empty slot)' };
+const HANDLE_LOOK = {
+  blue: { fill: '#2f6fdf', text: '#fff' }, red: { fill: '#d23b2f', text: '#fff' }, black: { fill: '#1b1f24', text: '#fff' },
+  'black-ga': { fill: '#1b1f24', text: '#fff', button: true }, white: { fill: '#e8e6df', text: '#111' },
+};
+// Heights of the printed marks on the face beside the slots (same rows on every strip)
+const ROW = { top: 374, line: 382, armed: 392, red: [430, 470, 510], flight: 537, detent: [553, 577] };
 
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 const apBox = (i) => ({ x: AP.x + i * AP.gap, y: AP.y, w: AP.w, h: AP.h });
@@ -52,7 +64,7 @@ const C = { face: '#16191d', edge: '#3a4048', part: '#262b31', partEdge: '#4a515
  * Draw the quadrant.
  * view: { state: quadrant.state (or the demo's merged view of it), shown: lights { NAME: bool } | null, canLight,
  *         trimTurns, flaps (notches, 0-3), switchLabels { 1: 'BATTERY' }, leverLabels { 1: 'throttle' },
- *         leverColors { 1: '#111' } }
+ *         handles { 1: 'blue', ..., 5: 'none' } (see DEFAULT_HANDLES) }
  */
 export function drawPicture(ctx, view) {
   const st = view.state || {};
@@ -153,24 +165,34 @@ export function drawPicture(ctx, view) {
   }));
   if (!view.canLight) { ctx.fillStyle = C.dim; ctx.font = '11px system-ui'; ctx.fillText('(lights need WebHID: the game controller path cannot set them)', STRIP.x + STRIP.w / 2, 294); }
 
-  // --- six levers: track, handle, and the detent zone at the back end
+  // --- printed scales between the lever slots (plain markings, as on the test quadrant's face)
+  drawScales(ctx);
+
+  // --- six levers: slot, handle (as fitted: color, or none), and the detent zone at the back end
+  const fitted = view.handles || DEFAULT_HANDLES;
   for (let n = 1; n <= 6; n++) {
-    const x = leverX(n), v = st.levers?.[n], past = st.pastDetent?.[n];
+    const x = leverX(n), v = st.levers?.[n], past = st.pastDetent?.[n], h = HANDLE_LOOK[fitted[n]] || HANDLE_LOOK.black;
     ctx.fillStyle = '#05070a'; roundRect(ctx, x - 5, LEVER.top - 6, 10, LEVER.detentBottom - LEVER.top + 6, 4); ctx.fill();
-    ctx.fillStyle = past ? C.pick : '#24211a'; roundRect(ctx, x - LEVER.half, LEVER.detentTop, LEVER.half * 2, LEVER.detentBottom - LEVER.detentTop, 4); ctx.fill();
-    ctx.fillStyle = past ? '#111' : '#6b6455'; ctx.font = '600 10px system-ui'; ctx.fillText('DETENT', x, (LEVER.detentTop + LEVER.detentBottom) / 2);
+    ctx.fillStyle = past ? C.pick : '#24211a'; roundRect(ctx, x - DETENT_HALF, LEVER.detentTop, DETENT_HALF * 2, LEVER.detentBottom - LEVER.detentTop, 4); ctx.fill();
+    ctx.fillStyle = past ? '#111' : '#6b6455'; ctx.font = '600 8px system-ui'; ctx.fillText('DETENT', x, (LEVER.detentTop + LEVER.detentBottom) / 2);
     if (v !== null && v !== undefined) {
       const y = leverY(v);
-      const color = view.leverColors?.[n];
-      ctx.fillStyle = color || '#9aa4ae'; roundRect(ctx, x - 24, y - 11, 48, 22, 5); ctx.fill();
-      ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = color ? '#fff' : '#111'; ctx.font = '700 11px system-ui'; ctx.fillText(`${Math.round(v * 100)}%`, x, y + 1);
+      if (fitted[n] === 'none') {
+        // empty slot: no handle, but the lever's axis still reports; a thin stub shows where the bare lever is
+        ctx.fillStyle = '#5a626c'; roundRect(ctx, x - 8, y - 4, 16, 8, 2); ctx.fill();
+        ctx.fillStyle = C.dim; ctx.font = '600 9px system-ui'; ctx.fillText(`${Math.round(v * 100)}%`, x, y - 12);
+      } else {
+        ctx.fillStyle = h.fill; roundRect(ctx, x - HANDLE_HALF, y - 11, HANDLE_HALF * 2, 22, 5); ctx.fill();
+        ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = h.text; ctx.font = '700 10px system-ui'; ctx.fillText(`${Math.round(v * 100)}%`, x + (h.button ? 5 : 0), y + 1);
+        if (h.button) circle(ctx, x - HANDLE_HALF + 8, y, 4.5, '#8b949e', '#111');   // the go-around button on the handle
+      }
       // a button on this handle held (go-around, reverser...): a yellow dot on the handle's corner
-      if ((HANDLE[n] || []).some((b) => st.pressed?.has?.(b))) circle(ctx, x + 22, y - 10, 6, C.pick, '#111');
+      if ((HANDLE[n] || []).some((b) => st.pressed?.has?.(b))) circle(ctx, x + HANDLE_HALF - 2, y - 10, 6, C.pick, '#111');
     }
     ctx.fillStyle = C.text; ctx.font = '700 13px system-ui'; ctx.fillText(String(n), x, LEVER.top - 44);
     ctx.fillStyle = C.dim; ctx.font = '11px system-ui';
-    ctx.fillText(view.leverLabels?.[n] || '', x, LEVER.top - 28);
+    ctx.fillText(fitted[n] === 'none' ? 'no handle' : view.leverLabels?.[n] || '', x, LEVER.top - 28);
     if (v === null || v === undefined) ctx.fillText('—', x, (LEVER.top + LEVER.bottom) / 2);   // not reported yet
   }
   ctx.fillStyle = C.dim; ctx.font = '10px system-ui'; ctx.textAlign = 'right';
@@ -181,6 +203,11 @@ export function drawPicture(ctx, view) {
   ctx.fillStyle = C.part; roundRect(ctx, TRIM.x, TRIM.y, TRIM.w, TRIM.h, 12); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.rect(TRIM.x, TRIM.y, TRIM.w, TRIM.h); ctx.clip();
   const off = (((view.trimTurns || 0) * 6) % 16 + 16) % 16;
+  // the wheel has a grey patch on its rim, so you can count its turns: it rolls past once per turn
+  // (TRIM_CLICKS_PER_TURN clicks), drawn on the visible front half of the rim
+  const turn = ((((view.trimTurns || 0) % TRIM_CLICKS_PER_TURN) + TRIM_CLICKS_PER_TURN) % TRIM_CLICKS_PER_TURN) / TRIM_CLICKS_PER_TURN;
+  const bandY = TRIM.y - 40 + turn * (TRIM.h + 40) * 2;     // half the turn in view, half round the back
+  if (bandY < TRIM.y + TRIM.h) { ctx.fillStyle = '#8a9099'; ctx.fillRect(TRIM.x + 4, bandY, TRIM.w - 8, 40); }
   ctx.strokeStyle = C.partEdge; ctx.lineWidth = 3;
   for (let y = TRIM.y - 16 + off; y < TRIM.y + TRIM.h + 16; y += 16) { ctx.beginPath(); ctx.moveTo(TRIM.x + 9, y); ctx.lineTo(TRIM.x + TRIM.w - 9, y); ctx.stroke(); }
   ctx.restore();
@@ -228,6 +255,57 @@ export function controlPoint(kind, name) {
   if (kind === 'switchKnob') { const b = swBox(name[0] - 1); return [b.x + b.w / 2, name[1] === 'up' ? b.y + 13 : b.y + b.h - 13]; }
   if (kind === 'flapsPaddle') return [FLAPS.x + FLAPS.w / 2, name === 'up' ? FLAPS.y + 25 : name === 'down' ? FLAPS.y + FLAPS.h - 25 : FLAPS.y + FLAPS.h / 2];
   return null;
+}
+
+// The marks printed on the face between the slots, as on the test quadrant (left to right):
+//   1|2 DOWN, a line, ARMED, three red lines, the thick white flight-detent line, a red line in the detent zone, UP
+//   2|3 a white line, then three red lines with white twins joined by a line on the left, two red detent lines joined
+//   3|4 a 45 to 0 scale (1-degree ticks, longer every 5) from the third line down to the last detent line
+//   4|5 the mirror image of 2|3          5|6 FLAP UP, 0 2 5 10 15 25 30 40, FLAP DOWN in the detent zone
+//   right of 6: a line with ticks for 0, 1, 2, 3 and Full at the bottom
+function drawScales(ctx) {
+  const mid = (n) => leverX(n) + LEVER.gap / 2;          // the strip between slot n and n + 1
+  const RED_M = '#d84a3a', WHITE_M = '#d8dde3';
+  const hline = (x1, x2, y, color, w = 1.5) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); };
+  const vline = (x, y1, y2, color) => { ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke(); };
+  const text = (t, x, y, size = 8, color = WHITE_M) => { ctx.fillStyle = color; ctx.font = `700 ${size}px system-ui`; ctx.fillText(t, x, y); };
+  // 1|2: speed brake style
+  let m = mid(1);
+  text('DOWN', m, ROW.top); hline(m - 12, m + 12, ROW.line, WHITE_M); text('ARMED', m, ROW.armed);
+  for (const y of ROW.red) hline(m - 10, m + 10, y, RED_M);
+  hline(m - 14, m + 14, ROW.flight, WHITE_M, 3.5); hline(m - 10, m + 10, ROW.detent[0], RED_M); text('UP', m, ROW.detent[1] + 2);
+  // 2|3 and its mirror 4|5: white line, red lines with white twins joined on one side, two joined red detent lines
+  // (side = +1: red marks on the left, white on the right; the mirror strip swaps them)
+  for (const [n, side] of [[2, 1], [4, -1]]) {
+    m = mid(n);
+    const redEnd = m - side * 12, whiteEnd = m + side * 12, whiteStart = m + side * 4;
+    hline(redEnd, whiteEnd, ROW.line, WHITE_M);
+    for (const y of ROW.red) { hline(redEnd, m - side * 2, y, RED_M); hline(whiteStart, whiteEnd, y, WHITE_M); }
+    vline(whiteStart, ROW.red[0], ROW.red[2], WHITE_M);
+    for (const y of ROW.detent) hline(redEnd, whiteEnd, y, RED_M);
+    vline(redEnd, ROW.detent[0], ROW.detent[1], RED_M);
+  }
+  // 3|4: 45 down to 0, one tick per degree from each side, longer every 5
+  m = mid(3);
+  const y45 = ROW.red[1], y0 = ROW.detent[1], per = (y0 - y45) / 45;
+  for (let d = 45; d >= 0; d--) {
+    const y = y45 + (45 - d) * per, long = d % 5 === 0, len = long ? 7 : 3;
+    hline(m - 19, m - 19 + len, y, WHITE_M, 1); hline(m + 19 - len, m + 19, y, WHITE_M, 1);
+    if (long) text(String(d), m, y + 0.5, 7);
+  }
+  // 5|6: flaps
+  m = mid(5);
+  text('FLAP', m, ROW.top - 2); text('UP', m, ROW.top + 7);
+  const flaps = [0, 2, 5, 10, 15, 25, 30, 40], fy0 = 398, fy1 = ROW.flight - 10;
+  flaps.forEach((f, i) => { const y = fy0 + i * (fy1 - fy0) / (flaps.length - 1); hline(m - 7, m + 7, y - 6, WHITE_M, 1); text(String(f), m, y + 1, 8); });
+  for (const y of ROW.red) hline(m - 19, m - 12, y, RED_M);
+  text('FLAP', m, ROW.detent[0] + 2); text('DOWN', m, ROW.detent[0] + 11);
+  hline(m - 18, m - 10, ROW.detent[1] + 6, WHITE_M); hline(m + 10, m + 18, ROW.detent[1] + 6, WHITE_M);
+  // right of slot 6: 0, 1, 2, 3, Full
+  m = leverX(6) + 34;
+  vline(m - 6, ROW.line, ROW.detent[0], WHITE_M);
+  [0, 1, 2, 3].forEach((k, i) => { const y = ROW.line + i * (ROW.red[2] - ROW.line) / 3; hline(m - 6, m - 1, y, WHITE_M, 1); text(String(k), m + 5, y + 0.5, 8); });
+  text('Full', m, ROW.detent[1], 8);
 }
 
 // An autopilot button: a cap with a light bar across its top edge that the computer switches.

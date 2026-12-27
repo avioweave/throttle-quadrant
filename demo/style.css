@@ -1,13 +1,29 @@
 body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
-header, main { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+header, main, #noHid { max-width: 1680px; margin: 0 auto; padding: 0 16px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding-top: 6px; padding-bottom: 4px; }
+header h1 { font-size: 20px; margin: 0; }
+header .src { margin-left: auto; font-size: 13px; }
+#connectBox { display: flex; gap: 6px; flex-wrap: wrap; }
+#connectBox[hidden] { display: none; }
+/* panel picture on the left, autopilot display (and the airplane) on the right, all on one laptop screen */
+.stage { display: flex; gap: 14px; align-items: flex-start; }
+.col-quadrant { flex: 0 1 auto; min-width: 0; }
+.col-airplane { flex: 1 1 0; min-width: 300px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 4px; }
+canvas.pic { height: min(calc(100vh - 150px), calc((100vw - 380px) * 640 / 900)); max-height: 640px; width: auto; aspect-ratio: 900 / 640; max-width: 100%; }
+#apDisplay { width: 100%; height: auto; }
+@media (max-width: 900px) {
+  .stage { flex-direction: column; }
+  .col-airplane { position: static; width: 100%; min-width: 0; }
+  canvas.pic { width: 100%; height: auto; }
+}
 h1 small, h3 small { color: #8b949e; font-weight: 400; }
 button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #3a4048; background: #21262d; color: #e6edf3; cursor: pointer; }
 button:hover { background: #30363d; }
 #connect { background: #ffd166; color: #000; border-color: #ffd166; font-weight: 700; }
 .hint { color: #8b949e; font-size: 13px; }
 .readout, .raw { font-family: ui-monospace, monospace; font-size: 13px; background: #161b22; padding: 8px 10px; border-radius: 6px; }
-.card { margin: 14px 0; padding: 10px 12px; border: 1px solid #30363d; border-radius: 10px; background: #0f141a; }
-.card h3 { display: inline-block; margin: 0 8px 6px 0; }
+.card { margin: 0 0 10px; padding: 6px 10px; border: 1px solid #30363d; border-radius: 10px; background: #0f141a; }
+.card h3 { display: inline-block; margin: 0 8px 4px 0; font-size: 16px; }
 canvas { display: block; width: 100%; max-width: 900px; height: auto; touch-action: none; }
 .levers table { border-collapse: collapse; margin: 6px 0; }
 .levers td, .levers th { padding: 3px 10px; text-align: left; border-bottom: 1px solid #21262d; }
@@ -15,8 +31,9 @@ select { font: inherit; background: #21262d; color: #e6edf3; border: 1px solid #
 .log { font-family: ui-monospace, monospace; font-size: 13px; color: #c9d1d9; padding-left: 18px; }
 a { color: #79c0ff; }
 .card .hint { margin: 4px 0 8px; }
-.others { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.others { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .others .chips { display: contents; }
 .chip { font: 12px ui-monospace, monospace; padding: 3px 8px; border-radius: 12px; background: #1b2027; color: #8b949e; }
 .chip.on { background: #ffd166; color: #111; border-color: #ffd166; }
 .banner { background: #ffb000; color: #111; font-weight: 800; letter-spacing: 0.08em; text-align: center; padding: 6px; border-radius: 6px; margin: 6px 0; }
+.handles label { margin-right: 10px; font-size: 13px; white-space: nowrap; }

@@ -217,6 +217,20 @@ and they go out once it runs. The gear lights go red while the gear moves. The a
 lights, and each knob click turns the pictured knob, lights its DEC or INC half and changes the number the selector
 points at (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, wrapping 359 → 000).
 
+Next to the picture is an **autopilot display**. The quadrant has the autopilot's controls (selector, knob, mode
+buttons with lights) but no display of its own, so the page draws one, styled after the
+[AvioWeave Multi Panel](https://github.com/lewismoten/avioweave-multi-panel) demo's display: ALT, VS, IAS, HDG and
+CRS in red 7-segment digits, the one the selector points at framed in yellow, and the eight mode buttons as lit caps.
+It is dark until the battery (and so the avionics) is on. Click a number to point the selector at it, or a button
+to switch that mode; the quadrant's own button lights follow.
+
+The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, an empty slot, then
+a handle with a go-around button) and the marks printed beside the slots: DOWN / ARMED / UP, the flight-detent line
+and red detent-zone lines, a 45 to 0 degree scale, FLAP UP 0 2 5 10 15 25 30 40 FLAP DOWN, and 0 1 2 3 Full. The
+trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** below the readout to match your
+own quadrant (blue, red, black, black with a go-around button, white, or none per lever; kept in the browser). An
+empty slot's lever still reports its axis.
+
 Under each picture, **Other buttons** lists the lever handle buttons (and any button number the tables don't list
 once it is pressed); each one lights while held and logs `#N pressed` / `#N released`. A handle with no button,
 or an empty handle slot, reports nothing. Pressing the go-around button gives full power and flaps 1 for five

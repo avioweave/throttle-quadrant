@@ -6,7 +6,8 @@
 // Without any quadrant the page shows a pretend quadrant ("preview") you can click, so it works everywhere.
 import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, GO_AROUND_BUTTONS, BUTTON_BY_NUMBER } from '../src/index.js';
 import { createAirplane, step, lightsFor, turnKnob, shownValue, pressApButton, moveFlaps, goAround, avionicsOn, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
-import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H } from './picture.js';
+import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H, DEFAULT_HANDLES, HANDLE_CHOICES } from './picture.js';
+import { drawDisplay, displayHit, DISPLAY_W, DISPLAY_H } from './autopilot-display.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -17,9 +18,28 @@ const quadrants = new ThrottleQuadrants(bus ? { hid: bus.hid, gamepads: bus.game
 const plane = createAirplane();
 const support = ThrottleQuadrants.support();
 const canUseHid = !!bus || (support.hid && support.secure);
-const LEVER_COLORS = { 1: '#1b1f24', 2: '#2f6fdf', 3: '#d23b2f' };   // GA colors: black throttle, blue prop, red mixture
 const HANDLE_ORDER = [29, 9, 10, 30, 11, 48, 12];   // handle buttons, lever 1 to 5 (protocol.js HANDLE_BUTTONS)
 const GA_KEY = 'avioweave-throttle-quadrant.goAround';
+const HANDLES_KEY = 'avioweave-throttle-quadrant.handles';
+
+// ---------------------------------------------------------------- handles fitted (how the pictures draw the levers)
+// The handles plug onto the levers, so each quadrant can look different. Default: the test quadrant's setup.
+let handles = { ...DEFAULT_HANDLES };
+try { const v = JSON.parse(localStorage.getItem(HANDLES_KEY)); if (v) for (const n of LEVERS) if (v[n] in HANDLE_CHOICES) handles[n] = v[n]; } catch { /* none saved */ }
+function handlesSetting(box) {
+  box.innerHTML = '<summary>Handles fitted (how the pictures draw each lever)</summary><p></p>';
+  const row = box.querySelector('p');
+  for (const n of LEVERS) {
+    const label = document.createElement('label');
+    label.innerHTML = `Lever ${n} <select data-lever="${n}">${Object.entries(HANDLE_CHOICES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
+    const sel = label.querySelector('select'); sel.value = handles[n];
+    sel.onchange = () => { handles = { ...handles, [n]: sel.value }; try { localStorage.setItem(HANDLES_KEY, JSON.stringify(handles)); } catch { /* private mode */ } };
+    row.append(label, ' ');
+  }
+  const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Default';
+  reset.onclick = () => { handles = { ...DEFAULT_HANDLES }; try { localStorage.removeItem(HANDLES_KEY); } catch { /* */ } box.querySelectorAll('select').forEach((s) => { s.value = handles[s.dataset.lever]; }); };
+  row.append(reset);
+}
 
 // ---------------------------------------------------------------- go-around button (which button numbers count)
 // Default: the first button on any handle (see GO_AROUND_BUTTONS in protocol.js). "Teach" stores one number instead.
@@ -194,7 +214,7 @@ function clickable(canvas, controls) {
 // Every button the picture doesn't draw by itself (lever handle buttons, numbers the tables don't list) as a chip
 // that lights while it is held. Click a chip to press that button from the page.
 function otherButtons(q, box, controls) {
-  box.innerHTML = '<span class="hint">Other buttons (lever handles; an empty handle slot reports nothing):</span> <span class="chips"></span>';
+  box.innerHTML = '<span class="hint" title="Buttons on the lever handles, and any button number the tables don\'t list. An empty handle slot reports nothing.">Other buttons:</span> <span class="chips"></span>';
   box.addEventListener('pointerdown', (e) => {
     const n = Number(e.target.dataset?.n); if (!n) return;
     controls.pressNumber(n);
@@ -210,9 +230,9 @@ function drawOthers(q) {
   list.forEach((n, i) => {
     let c = el.children[i];
     if (!c || Number(c.dataset.n) !== n) { c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.n = n; el.insertBefore(c, el.children[i] || null); }
-    const text = `#${n} ${otherName(n)}${goAroundButtons.includes(n) ? ' · GA' : ''}`;
+    const text = `#${n} ${n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]}` : '?'}${goAroundButtons.includes(n) ? ' GA' : ''}`;
     if (c.textContent !== text) c.textContent = text;
-    c.title = goAroundButtons.includes(n) ? 'Counts as the go-around button' : '';
+    c.title = `Button ${n}: ${otherName(n)}${goAroundButtons.includes(n) ? ', counts as the go-around button' : ''}`;
     c.classList.toggle('on', pressed.has(n) || now - (q.userData.lastPress[n] || 0) < 300);
   });
 }
@@ -257,7 +277,7 @@ quadrants.addEventListener('connect', (e) => {
   card.className = 'card';
   card.innerHTML = `<h3></h3> <button type="button" class="identify" title="Turns every light on this quadrant on for 3 seconds, to see which one it is">Light test</button>
     <button type="button" class="forget" title="Disconnect this quadrant and make the browser forget it">Disconnect &amp; forget</button>
-    <p class="hint"></p><canvas width="${PICTURE_W}" height="${PICTURE_H}"></canvas><div class="others"></div><p class="raw"></p><details class="levers"></details>`;
+    <canvas class="pic" width="${PICTURE_W}" height="${PICTURE_H}"></canvas><div class="others"></div><p class="hint"></p><p class="raw"></p><details class="levers"></details>`;
   card.querySelector('h3').textContent = `Throttle quadrant “${q.id}”${mock ? ' (pretend)' : ''}`;
   card.querySelector('.hint').textContent = mock && !actLikeReal
     ? 'Click and drag the picture: it moves this pretend quadrant\'s controls.'
@@ -268,7 +288,7 @@ quadrants.addEventListener('connect', (e) => {
   q.userData.card = card;
   q.userData.ctx = card.querySelector('canvas').getContext('2d');
   wire(q, q.id);
-  const controls = mock && !actLikeReal ? mockControls(mock) : pageControls(q, q.id);
+  const controls = (q.userData.controls = mock && !actLikeReal ? mockControls(mock) : pageControls(q, q.id));
   clickable(card.querySelector('canvas'), controls);
   otherButtons(q, card.querySelector('.others'), controls);
   leverSetup(q, card.querySelector('.levers'));
@@ -289,8 +309,25 @@ const preview = await previewQuadrants.connect();
 wire(preview, 'preview');
 $('preview').width = PICTURE_W; $('preview').height = PICTURE_H;
 preview.userData.ctx = $('preview').getContext('2d');
-clickable($('preview'), mockControls(previewBus.quadrants[0]));
-otherButtons(preview, $('previewOthers'), mockControls(previewBus.quadrants[0]));
+preview.userData.controls = mockControls(previewBus.quadrants[0]);
+clickable($('preview'), preview.userData.controls);
+otherButtons(preview, $('previewOthers'), preview.userData.controls);
+
+handlesSetting($('handlesBox'));
+
+// ---------------------------------------------------------------- the on-screen autopilot display
+// Clicks go to the first connected quadrant's picture controls (or the preview's), so the picture's selector and
+// buttons, the quadrant's lights and the display all agree.
+const apCtx = $('apDisplay').getContext('2d');
+const activeControls = () => (quadrants.quadrants.find((q) => q.userData.controls) || preview).userData.controls;
+$('apDisplay').addEventListener('pointerdown', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const hit = displayHit((e.clientX - r.left) * DISPLAY_W / r.width, (e.clientY - r.top) * DISPLAY_H / r.height);
+  if (!hit) return;
+  const c = activeControls();
+  if (hit.kind === 'mode') c.setSelector(hit.mode);
+  if (hit.kind === 'button') { c.press(hit.name); setTimeout(() => c.release(hit.name), 150); }   // polled paths need a moment
+});
 previewBus.quadrants[0].setLever(2, 1); previewBus.quadrants[0].setLever(3, 1);   // propeller and mixture forward
 previewBus.quadrants[0].setSwitch(5, 'up');      // parking brake set, as an airplane is left
 
@@ -324,7 +361,7 @@ function tick() {
     drawPicture(q.userData.ctx, {
       state: viewState(q), shown: q.canLight ? q.shown : null, canLight: q.canLight, trimTurns: q.userData.trimTurns,
       knobTurns: q.userData.knobTurns, knobFlash: performance.now() - f.at < 600 ? f.dir : 0,
-      flaps: plane.flaps, switchLabels: SWITCH_NAMES, leverLabels: LEVER_NAMES, leverColors: LEVER_COLORS,
+      flaps: plane.flaps, switchLabels: SWITCH_NAMES, leverLabels: LEVER_NAMES, handles,
     });
     drawOthers(q);
     const raw = q.userData.card?.querySelector('.raw'), k = q.pulses;
@@ -332,6 +369,7 @@ function tick() {
       `  |  Clicks counted: knob INC (#13) ${k.KNOB_UP} · DEC (#14) ${k.KNOB_DOWN} · trim up (#23) ${k.TRIM_UP} · down (#22) ${k.TRIM_DOWN}`;
   }
   const p = plane, s = p.selected, on = (b) => (b ? 'ON' : 'off');
+  drawDisplay(apCtx, { selected: p.selected, mode: p.mode, ap: p.ap, powered: avionicsOn(p), goAround: p.goAround > 0 });
   const gear = p.gearPos >= 1 ? 'down (3 green)' : p.gearPos <= 0 ? 'up' : 'moving (red)';
   const pct = (n) => `${Math.round((p.levers[n] ?? 0) * 100)}%`;
   $('readout').textContent = `Engine ${p.engine ? 'running' : p.cranking ? 'cranking…' : 'stopped'} · ${Math.round(p.rpm)} rpm · ${Math.round(p.speed)} kt${p.reverse ? ' · REVERSE' : ''} · gear ${gear} · flaps ${p.flaps} · trim ${p.trim > 0 ? '+' : ''}${p.trim}` +

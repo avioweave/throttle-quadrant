@@ -51,6 +51,23 @@ async function pixel(selector, kind, name, dx = 0, dy = 0) {
     return [...document.querySelector(selector).getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data];
   }, [selector, kind, name, dx, dy]);
 }
+async function clickDisplay(kind, name) {
+  const [x, y] = await page.evaluate(async ([kind, name]) => {
+    const { displayPoint, DISPLAY_W, DISPLAY_H } = await import('./demo/autopilot-display.js');
+    const [x, y] = displayPoint(kind, name), el = document.getElementById('apDisplay');
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    return [r.left + x * r.width / DISPLAY_W, r.top + y * r.height / DISPLAY_H];
+  }, [kind, name]);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
+}
+async function displayPixel(kind, name, dx = 0, dy = 0) {
+  return page.evaluate(async ([kind, name, dx, dy]) => {
+    const { displayPoint } = await import('./demo/autopilot-display.js');
+    const [x, y] = displayPoint(kind, name);
+    return [...document.getElementById('apDisplay').getContext('2d').getImageData(Math.round(x + dx), Math.round(y + dy), 1, 1).data];
+  }, [kind, name, dx, dy]);
+}
 const bright = (px) => px[0] > 180 && px[1] > 180 && px[2] > 180;
 const wait = (ms = 250) => page.waitForTimeout(ms);
 
@@ -102,6 +119,22 @@ check('knob: ...and goes dark again', px[0] < 120, JSON.stringify(px));
 await click('#preview', 'knob', -1);
 px = { ap: await pixel('#preview', 'apLight', 'AUTOPILOT'), nav: await pixel('#preview', 'apLight', 'NAV') };
 check('picture: AUTO PILOT light green, NAV dark', px.ap[1] > 200 && px.nav[1] < 80, JSON.stringify(px));
+// ---- the on-screen autopilot display: numbers, selected one framed, mode buttons
+px = { frame: await displayPixel('mode', 'HDG', -30, -45), alt: await displayPixel('mode', 'ALT', -30, -45) };
+check('autopilot display: the selected readout (HDG) is framed yellow, ALT is not', px.frame[0] > 200 && px.frame[1] > 170 && px.alt[0] < 60, JSON.stringify(px));
+await clickDisplay('mode', 'ALT');
+await wait(300);
+await click('#preview', 'knob', +1); await click('#preview', 'knob', +1); await click('#preview', 'knob', +1);
+await wait(300);
+s = await page.evaluate(() => ({ sel: demo.preview.state.selector, mode: demo.plane.mode, alt: demo.plane.selected.ALT }));
+check('display: click ALT points the selector at ALT; knob +3 = 5000 -> 5300 ft', s.sel === 'ALT' && s.mode === 'ALT' && s.alt === 5300, JSON.stringify(s));
+await clickDisplay('button', 'NAV');
+await wait(400);
+s = await page.evaluate(() => ({ nav: demo.plane.ap.NAV, light: demo.preview.shown.NAV, quad: demo.previewBus.quadrants[0].lights.NAV }));
+px = await displayPixel('button', 'NAV', -25, -12);
+check('display: NAV button switches NAV mode, its light on the quadrant and its cap on the display', s.nav && s.light && s.quad && px[0] > 200 && px[1] > 130, JSON.stringify({ s, px }));
+await page.locator('#apDisplay').screenshot({ path: `${out}/demo-autopilot-display.png` });
+await clickDisplay('button', 'NAV');
 await drag('#preview', 4, 0, 0.7); await drag('#preview', 5, 0, 0.5);
 await wait(300);
 s = await page.evaluate(() => ({ l4: demo.plane.levers[4], l5: demo.plane.levers[5], text: document.getElementById('readout').textContent }));
@@ -133,6 +166,17 @@ await wait(300);
 s = await page.evaluate(() => ({ flaps: demo.plane.flaps, trim: demo.plane.trim, reverse: demo.plane.reverse, lever: demo.plane.levers[1], fl: demo.preview.state.flaps }));
 check('flaps lever down twice = notch 2 and springs back to center; trim +1', s.flaps === 2 && s.fl === 'center' && s.trim === 1, JSON.stringify(s));
 check('lever 1 past its detent: reverse, lever at 0', s.reverse === true && s.lever === 0, JSON.stringify(s));
+// handles as fitted on the test quadrant: blue, blue, red, red, none, go-around; changeable in "Handles fitted"
+await page.evaluate(() => { const m = demo.previewBus.quadrants[0]; m.setLever(5, 0.5); m.setLever(2, 0.5); });
+await wait(300);
+px = { slot2: await pixel('#preview', 'lever', [2, 0.5], -14, 0), slot5: await pixel('#preview', 'lever', [5, 0.5], -14, 0) };
+check('handles fitted: lever 2 blue handle, slot 5 empty (no handle drawn)', px.slot2[2] > 180 && px.slot2[0] < 90 && px.slot5[0] < 60 && px.slot5[2] < 60, JSON.stringify(px));
+await page.click('#handlesBox summary');
+await page.selectOption('#handlesBox select[data-lever="5"]', 'white');
+await wait(300);
+px = await pixel('#preview', 'lever', [5, 0.5], -14, 0);
+check('Handles fitted: choosing white for lever 5 draws a white handle there', bright(px), JSON.stringify(px));
+await page.selectOption('#handlesBox select[data-lever="5"]', 'none');
 await page.locator('#preview').scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${out}/demo-preview.png`, fullPage: true });
 await page.locator('#preview').screenshot({ path: `${out}/demo-picture.png` });
@@ -231,7 +275,19 @@ await wait(200);
 s = await page.evaluate(() => ({ cards: document.querySelectorAll('#quadrantList .card').length, lever: demo.plane.levers[1] }));
 check('game controller: after Disconnect the closed quadrant no longer flies the airplane', s.cards === 0 && Math.abs(s.lever - 0.5) < 0.05, JSON.stringify(s));
 
-// ---- 6. narrow screen: nothing sticks out sideways
+// ---- 6. laptop screens: quadrant picture and autopilot display on screen together, no scrolling
+for (const [w, h] of [[1440, 760], [1280, 700]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(url(''));
+  await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+  await wait(300);
+  s = await page.evaluate(() => Object.fromEntries(['preview', 'apDisplay', 'view3d'].map((id) => { const el = document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); return [id, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom), right: Math.round(r.right) }]; })));
+  const fits = (r) => !r || (r.y >= 0 && r.bottom <= h && r.right <= w && r.w > 200);
+  check(`${w}x${h}: picture and autopilot display fit on one screen`, fits(s.preview) && fits(s.apDisplay) && s.preview.w > 600, JSON.stringify(s));
+  await page.screenshot({ path: `${out}/demo-${w}x${h}.png` });
+}
+
+// ---- 7. narrow screen: nothing sticks out sideways
 await page.setViewportSize({ width: 420, height: 900 });
 await page.goto(url(''));
 await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
