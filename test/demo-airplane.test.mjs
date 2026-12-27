@@ -45,7 +45,7 @@ test('go-around: full power and flaps 1 for a few seconds, then the throttle lev
 });
 
 test('3D state from the pretend airplane: gear, flaps, trim, cowl flaps (lever 4), lights by simple rules', async () => {
-  const { sceneState, outsideLights, partItems, litAnnunciators } = await import('../demo/parts.js');
+  const { sceneState, outsideLights, partItems, litAnnunciators, whyLit } = await import('../demo/parts.js');
   const p = createAirplane();
   let s = sceneState(p);
   assert.deepEqual(s.gear, { nose: 1, left: 1, right: 1 });
@@ -54,9 +54,27 @@ test('3D state from the pretend airplane: gear, flaps, trim, cowl flaps (lever 4
   Object.assign(p.switches, { 1: true, 4: true, 5: false }); p.engine = true; p.levers[1] = 0.3; p.levers[4] = 0.6; p.flaps = 2; p.trim = -3; p.gearPos = 0.4;
   s = sceneState(p);
   assert.deepEqual([s.flaps, s.trim, s.cowlOpen, s.gear.nose, s.avionics, s.deIce, s.pitotHeat], [2, -3, 0.6, 0.4, true, true, true]);
-  assert.equal(s.lights.taxi, false, 'no taxi light with the gear moving');
-  p.gearPos = 1; assert.equal(outsideLights(p).taxi, true);
-  p.levers[1] = 0.9; assert.deepEqual([outsideLights(p).taxi, outsideLights(p).landing], [false, true]);
+  // no light switches on the quadrant: steady outside lights, on the battery, whatever the engine and throttle do
+  const steady = { nav: true, panel: true, beacon: true, strobe: false, taxi: false, landing: false };
+  assert.deepEqual(outsideLights(p), steady);
+  p.levers[1] = 0.9; p.gearPos = 1; assert.deepEqual(outsideLights(p), steady);
+  p.engine = false; assert.deepEqual(outsideLights(p), steady, 'stopping the engine does not turn the lights off');
+  p.engine = true;
   assert.ok(partItems(p).some(([name, state]) => name === 'Flaps' && /notch 2/.test(state)));
   assert.deepEqual(litAnnunciators(lightsFor(p)), ['ANTI_ICE']);
+});
+
+test('why is this lit: mixture cutoff explained, engine-off cautions, switches', async () => {
+  const { whyLit } = await import('../demo/parts.js');
+  const p = createAirplane();
+  assert.deepEqual(whyLit(p, lightsFor(p)), [], 'battery off: nothing lit, nothing to explain');
+  Object.assign(p.switches, { 1: true, 5: false }); p.engine = true; p.levers[3] = 1;
+  assert.deepEqual(whyLit(p, lightsFor(p)), []);
+  p.levers[3] = 0; step(p, 0.1);                     // mixture to cutoff
+  assert.equal(p.engine, false);
+  const why = whyLit(p, lightsFor(p));
+  assert.match(why[0], /^Mixture at cutoff.*engine stopped, so oil pressure, vacuum and alternator charging drop/);
+  assert.ok(why.some((t) => /^LOW FUEL PRESSURE/.test(t)) && why.some((t) => /^MASTER CAUTION/.test(t)));
+  p.levers[3] = 1;
+  assert.match(whyLit(p, lightsFor(p))[0], /^Engine not running/);
 });

@@ -5,20 +5,37 @@ import { avionicsOn, LEVER_NAMES } from './airplane.js';
 import { ANNUNCIATORS, LIGHT_BY_NAME } from '../src/index.js';
 
 /**
- * The pretend airplane's outside lights. The quadrant has no light switches, so they follow simple rules:
- * nav lights and panel lights with the battery; the red beacon while the engine runs or the starter turns; strobes
- * once rolling (parking brake off, engine running); taxi light on the nose gear while taxiing; landing light at high
- * power with the gear down (takeoff and landing).
+ * The pretend airplane's outside lights. The quadrant has no light switches, so they stay steady: nav lights, the
+ * beacon and the panel lights are on whenever the battery is (they run on battery power, so stopping the engine
+ * does not turn them off); strobes, taxi and landing lights stay off.
  */
 export function outsideLights(p) {
-  const bat = !!p.switches[1], gearDown = p.gearPos >= 1, power = p.goAround > 0 ? 1 : p.levers[1] ?? 0;
-  return {
-    nav: bat, panel: bat,
-    beacon: bat && (p.engine || p.cranking > 0),
-    strobe: bat && p.engine && !p.switches[5],
-    taxi: bat && p.engine && gearDown && power < 0.7,
-    landing: bat && p.engine && gearDown && power >= 0.7,
-  };
+  const bat = !!p.switches[1];
+  return { nav: bat, panel: bat, beacon: bat, strobe: false, taxi: false, landing: false };
+}
+
+/**
+ * Plain words for why the lit annunciators are lit (one short line each), for the "why is this lit?" line beside
+ * them. `lights` is lightsFor(p).
+ */
+export function whyLit(p, lights) {
+  if (!p.switches[1]) return [];
+  if (p.switches[7]) return ['LIGHT TEST (switch 7): every lamp on.'];
+  const out = [], mixture = p.levers[3] ?? 1;
+  if (lights.LOW_OIL_PRESSURE || lights.VACUUM || lights.LOW_VOLTS) {
+    out.push(!p.engine && mixture < 0.05
+      ? 'Mixture at cutoff (lever 3 all the way back): engine stopped, so oil pressure, vacuum and alternator charging drop (LOW OIL PRESSURE, VACUUM, LOW VOLTS).'
+      : 'Engine not running: no oil pressure, vacuum or alternator charging (LOW OIL PRESSURE, VACUUM, LOW VOLTS). Start it: hold switch 3 STARTER up with the mixture (lever 3) forward.');
+  }
+  if (lights.LOW_FUEL_PRESSURE) out.push('LOW FUEL PRESSURE: engine stopped and the FUEL PUMP (switch 2) is off.');
+  if (lights.AUX_FUEL_PUMP) out.push('AUX FUEL PUMP: switch 2 is on.');
+  if (lights.STARTER_ENGAGED) out.push('STARTER ENGAGED: switch 3 is up.');
+  if (lights.ANTI_ICE) out.push('ANTI ICE: switch 4 is on.');
+  if (lights.PARKING_BRAKE) out.push('PARKING BRAKE: switch 5 is up.');
+  if (lights.DOOR) out.push('DOOR: switch 6 is up (door open).');
+  if (lights.MASTER_CAUTION) out.push('MASTER CAUTION: at least one caution above is lit.');
+  if (lights.MASTER_WARNING) out.push('MASTER WARNING: gear up with the power at idle while moving (landing without wheels?).');
+  return out;
 }
 
 /** The state plane.update() and the flaps / trim tab take, from the pretend airplane. */
@@ -59,10 +76,8 @@ export function partItems(p) {
     ['Carb heat', pct(p.levers[5]), `Lever 5 (${LEVER_NAMES[5]}): warms the engine's intake air against ice; costs a little rpm.`],
     ['Cabin heat', pct(p.levers[6]), `Lever 6 (${LEVER_NAMES[6]}).`],
     ['Anti-ice', bat && p.switches[4] ? 'on' : 'off', 'Switch 4 ANTI ICE: wing and tail boots glow blue, the pitot tube glows orange.'],
-    ['Nav and panel lights', L.nav ? 'on' : 'off', 'On with the battery (no light switches on the quadrant).'],
-    ['Beacon', L.beacon ? 'flashing' : 'off', 'Red flash on the tail while the engine runs or the starter turns.'],
-    ['Strobes', L.strobe ? 'flashing' : 'off', 'White flashes once the engine runs and the parking brake is off.'],
-    ['Taxi / landing light', L.landing ? 'landing light on' : L.taxi ? 'taxi light on' : 'off', 'Gear down, engine running: taxi light at low power, landing light at high power.'],
+    ['Nav, beacon and panel lights', L.nav ? 'on' : 'off', 'On whenever the battery is on, engine running or not (the quadrant has no light switches).'],
+    ['Strobes, taxi and landing lights', 'off', 'Kept off: the quadrant has no switches for them.'],
     ['Parking brake', p.switches[5] ? 'set' : 'off', 'Switch 5 PARKING BRAKE (not drawn on the airplane).'],
     ['Door', p.switches[6] ? 'open' : 'closed', 'Switch 6 DOOR (not drawn on the airplane; the DOOR light shows it).'],
   ];

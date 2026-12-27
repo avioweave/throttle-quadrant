@@ -147,7 +147,7 @@ lights only) is a different product and is not covered.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6, the go-around handle button in slots 1-5. Knob being fixed. |
+| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6, every fitted handle's button (slots 1-5). Knob being fixed. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
@@ -163,8 +163,8 @@ Model HC003042 (printed on the unit), macOS + Chrome, plugged in through a USB-C
 | Gear lights | work (green, red, off) |
 | Toggle switches 1-7 | all respond |
 | Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused) |
-| Autopilot knob (DEC / INC) | **being fixed**: the picture showed nothing when it turned. The demo now turns the pictured knob, lights DEC or INC, changes the selected number and logs one line per click, and the card's raw line counts the clicks of buttons 13 and 14 |
-| Go-around button on a handle | works in slots 1-5: the same handle moved slot to slot reports #29, #9, #10, #11, #12 (table below). In slot 6 it reports nothing: that slot has no button contacts |
+| Autopilot knob (DEC / INC) | **being fixed**: the picture showed nothing when it turned. The demo now lights the DEC or INC half (with an arrow) for a moment, changes the selected number and logs one line per click, and the card's raw line counts the clicks of buttons 13 and 14 |
+| Handle buttons | every handle's button is detected (seen on a real quadrant). The go-around button works in slots 1-5: the same handle moved slot to slot reports #29, #9, #10, #11, #12 (table below). In slot 6 it reports nothing: that slot has no button contacts |
 
 #### Lever handle slots
 
@@ -242,9 +242,11 @@ mixture, lever 4 the cowl flaps, lever 5 the carb heat and lever 6 the cabin hea
 battery, no lights, like a real cockpit; the avionics come on with it, since the quadrant has no avionics switch),
 2 the FUEL PUMP, 3 the STARTER, 4 ANTI ICE, 5 the PARKING BRAKE, 6 the DOOR and 7 a LIGHT TEST (every lamp on). The
 warning lights follow the pretend airplane: with the engine stopped, LOW OIL PRESSURE, LOW VOLTS and VACUUM are lit,
-and they go out once it runs. The gear lights go red while the gear moves. The autopilot buttons switch their own
-lights, and each knob click turns the pictured knob, lights its DEC or INC half and changes the number the selector
-points at (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, wrapping 359 → 000).
+and they go out once it runs. Pulling lever 3 (mixture) all the way back is "idle cutoff": the engine stops and
+those three light again. A plain-words line beside the warning lights always says why each lit one is lit. The gear lights go red while the gear moves. The autopilot buttons switch their own
+lights, and each knob click lights the DEC (↺) or INC (↻) half of the pictured knob for a moment and changes the
+number the selector points at (the knob is a relative encoder, so the page shows only which way it turned, not where
+it points) (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, wrapping 359 → 000).
 
 Next to the picture is an **autopilot display**. The quadrant has the autopilot's controls (selector, knob, mode
 buttons whose own lights show the modes) but no digital display, so the page draws one, styled after the
@@ -262,21 +264,22 @@ reverser trigger or flap lever, or none per lever; kept in the browser). An
 empty slot's lever still reports its axis.
 
 Beside it, a **3D airplane** (a retractable-gear single, seen in a hangar from behind the left wing; a View menu
-switches to the front) moves with the quadrant: the levers set the propeller speed (it blurs into a disc when the
+switches to the front; no labels over it) moves with the quadrant: the levers set the propeller speed (it blurs into a disc when the
 engine runs) and lever 4 opens the cowl flaps; the gear lever folds the wheels (the quadrant's gear lights go red
 while they move, green when down and locked, off when up); the flaps lever swings the flaps behind the wing
 (0, 10, 20, 30 degrees); the trim wheel moves the orange trim tab on the left elevator (the opposite way to the
 elevator it trims); switch 4 ANTI ICE lights the wing boots and the pitot heat. The quadrant has no light switches,
-so the outside lights follow simple rules: nav lights with the battery, beacon while the engine runs or cranks,
-strobes once the parking brake is off, taxi light with the gear down at low power, landing light at high power.
+so the outside lights stay steady: nav lights, beacon and panel lights on whenever the battery is on (stopping the
+engine doesn't turn them off), strobes, taxi and landing lights off.
 Under the view, the warning lights the pretend airplane has on are listed (the same ones the quadrant shows), and a
 word list further down names every part's state. Without WebGL (or with `?flat=1`) the page shows a note and the
 word list instead.
 
 The airplane model, its paint schemes and the hangar scene come from the
 [AvioWeave Switch Panel](https://github.com/lewismoten/avioweave-switch-panel) demo (MIT, same author):
-`demo/plane3d/plane.js` and `livery.js` are copied unchanged, `scene.js` is adapted, and `surfaces.js` adds the flaps
-and the trim tab. The 3D view uses [three.js](https://threejs.org/) (MIT license, copied unchanged into
+`demo/plane3d/plane.js` and `livery.js` are copied unchanged (from its commit cb271be, with the wheels stowing fully
+inside the wing), `scene.js` is adapted, and `surfaces.js` adds the flaps and the trim tab. No text is drawn over
+the view, and it keeps one look: the switch panel's default paint (white with red and navy stripes) in a dim hangar. The 3D view uses [three.js](https://threejs.org/) (MIT license, copied unchanged into
 `demo/vendor/three.module.min.js`, release r170, with its license in `demo/vendor/three-LICENSE`). The demo needs no
 build step; the library in `src/` still has no dependencies.
 

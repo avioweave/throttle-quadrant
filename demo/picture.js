@@ -102,22 +102,24 @@ export function drawPicture(ctx, view) {
     ctx.lineTo(SELECTOR.x + Math.cos(a) * (SELECTOR.r - 3), SELECTOR.y + Math.sin(a) * (SELECTOR.r - 3)); ctx.stroke();
   } else { ctx.fillStyle = C.dim; ctx.font = '12px system-ui'; ctx.fillText('?', SELECTOR.x, SELECTOR.y); }
   AP_BUTTONS.forEach((name, i) => apButton(ctx, apBox(i), name, btn[name], lit[name]));
-  // the knob turns 15 degrees per click (a white mark shows where it points), and the side it was turned toward
-  // (DEC or INC) lights up for a moment after each click
+  // The knob is a relative encoder: the page can't know where it points, only which way it just turned. So no
+  // pointer: after each click the half it turned toward (DEC left, INC right) lights up with an arrow, then fades.
   circle(ctx, KNOB.x, KNOB.y, KNOB.r, '#2b3036', C.partEdge);
   const flash = view.knobFlash || 0;                        // +1 = INC just clicked, -1 = DEC, 0 = none
-  if (flash) {                                              // light the half that was turned toward
+  const fade = view.knobFade ?? 1;                          // 1 = just clicked .. 0 = gone
+  if (flash) {
+    ctx.save(); ctx.globalAlpha = Math.max(0.15, fade);
     ctx.fillStyle = C.pick; ctx.beginPath();
     ctx.arc(KNOB.x, KNOB.y, KNOB.r - 1, flash > 0 ? -Math.PI / 2 : Math.PI / 2, flash > 0 ? Math.PI / 2 : Math.PI * 1.5);
-    ctx.closePath(); ctx.fill();
+    ctx.closePath(); ctx.fill(); ctx.restore();
   }
-  for (const [word, dir] of [['DEC', -1], ['INC', 1]]) {
-    ctx.fillStyle = flash === dir ? '#111' : C.dim; ctx.font = '700 9px system-ui'; ctx.fillText(word, KNOB.x + dir * 15, KNOB.y + 8);
+  ctx.strokeStyle = C.partEdge; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(KNOB.x, KNOB.y - KNOB.r); ctx.lineTo(KNOB.x, KNOB.y + KNOB.r); ctx.stroke();
+  for (const [word, arrow, dir] of [['DEC', '↺', -1], ['INC', '↻', 1]]) {
+    const on = flash === dir;
+    ctx.fillStyle = on ? '#111' : C.dim;
+    ctx.font = `700 ${on ? 15 : 12}px system-ui`; ctx.fillText(arrow, KNOB.x + dir * 13, KNOB.y - 5);
+    ctx.font = '700 9px system-ui'; ctx.fillText(word, KNOB.x + dir * 13, KNOB.y + 9);
   }
-  const ka = ((view.knobTurns || 0) * 15 - 90) * Math.PI / 180;
-  ctx.strokeStyle = flash ? '#111' : C.text; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
-  ctx.moveTo(KNOB.x + Math.cos(ka) * (KNOB.r - 16), KNOB.y + Math.sin(ka) * (KNOB.r - 16));
-  ctx.lineTo(KNOB.x + Math.cos(ka) * (KNOB.r - 3), KNOB.y + Math.sin(ka) * (KNOB.r - 3)); ctx.stroke(); ctx.lineCap = 'butt';
 
   // --- right wing: AUTO PILOT button, FLAPS paddle (springs back to the middle)
   apButton(ctx, AUTOPILOT, 'AUTOPILOT', btn.AUTOPILOT, lit.AUTOPILOT);

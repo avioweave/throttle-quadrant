@@ -9,7 +9,7 @@ import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HAN
 import { createAirplane, step, lightsFor, turnKnob, shownValue, pressApButton, moveFlaps, goAround, avionicsOn, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
 import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H, DEFAULT_HANDLES, HANDLE_CHOICES } from './picture.js';
 import { drawDisplay, displayHit, DISPLAY_W, DISPLAY_H } from './autopilot-display.js';
-import { partItems, litAnnunciators, annunciatorLabel } from './parts.js';
+import { partItems, litAnnunciators, annunciatorLabel, whyLit } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -20,7 +20,7 @@ const quadrants = new ThrottleQuadrants(bus ? { hid: bus.hid, gamepads: bus.game
 const plane = createAirplane();
 const support = ThrottleQuadrants.support();
 const canUseHid = !!bus || (support.hid && support.secure);
-const HANDLE_ORDER = [29, 9, 10, 30, 11, 48, 12];   // handle buttons, lever 1 to 5 (protocol.js HANDLE_BUTTONS)
+const SLOT_ORDER = [29, 9, 10, 11, 12];   // the handle button of slots 1-5 (protocol.js HANDLE_SLOT_BUTTON)
 const GA_KEY = 'avioweave-throttle-quadrant.goAround';
 const HANDLES_KEY = 'avioweave-throttle-quadrant.handles';
 
@@ -83,7 +83,7 @@ const SLOT_OF = Object.fromEntries(Object.entries(HANDLE_SLOT_BUTTON).map(([slot
 const otherName = (n) => (n in SLOT_OF ? `lever ${SLOT_OF[n]} handle button #${n}`
   : n in HANDLE_BUTTONS ? `lever ${HANDLE_BUTTONS[n]} second handle button #${n}? (from the sources, not seen yet)` : `button #${n}, not in the tables`);
 
-// One click of the autopilot knob: turn the knob in the picture, light DEC or INC, change the selected number, log it
+// One click of the autopilot knob: flash its DEC or INC half in the picture, change the selected number, log it
 function knobClick(q, label, delta, suffix = '') {
   q.userData.knobTurns += delta;
   q.userData.knobFlash = { dir: delta, at: performance.now() };
@@ -93,7 +93,7 @@ function knobClick(q, label, delta, suffix = '') {
 function handleButton(q, label, n, pressed, suffix = '') {
   if (isOtherButton(n)) {
     log(`${label}: #${n} ${pressed ? 'pressed' : 'released'} (${otherName(n)}${goAroundButtons.includes(n) ? ', go-around' : ''})${suffix}`);
-    if (!(n in HANDLE_BUTTONS)) q.userData.seen.add(n);
+    if (!(n in SLOT_OF)) q.userData.seen.add(n);   // 30, 48 and unlisted numbers get a chip once seen
     if (pressed) q.userData.lastPress[n] = performance.now();
   }
   if (!pressed) return;
@@ -238,7 +238,7 @@ function clickable(canvas, controls) {
 // Every button the picture doesn't draw by itself (lever handle buttons, numbers the tables don't list) as a chip
 // that lights while it is held. Click a chip to press that button from the page.
 function otherButtons(q, box, controls) {
-  box.innerHTML = '<span class="hint" title="Buttons on the lever handles, and any button number the tables don\'t list. An empty handle slot reports nothing; slot 6 has no button contacts.">Other buttons:</span> <span class="chips"></span> <span class="hint slot6note" hidden></span>';
+  box.innerHTML = '<span class="hint" title="Buttons on the lever handles (L1 = lever 1), and any button number the tables don\'t list once pressed. An empty handle slot reports nothing; slot 6 has no button contacts.">Handle buttons:</span> <span class="chips"></span> <span class="hint slot6note" hidden></span>';
   box.addEventListener('pointerdown', (e) => {
     const n = Number(e.target.dataset?.n); if (!n) return;
     controls.pressNumber(n);
@@ -251,11 +251,12 @@ function otherButtons(q, box, controls) {
 function drawOthers(q) {
   const el = q.userData.others; if (!el) return;
   const pressed = viewState(q).pressed, now = performance.now();
-  const list = [...HANDLE_ORDER, ...[...q.userData.seen].sort((a, b) => a - b)];
+  const list = [...SLOT_ORDER, ...[...q.userData.seen].sort((a, b) => a - b)];
   list.forEach((n, i) => {
     let c = el.children[i];
     if (!c || Number(c.dataset.n) !== n) { c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.n = n; el.insertBefore(c, el.children[i] || null); }
-    const text = `${n in SLOT_OF ? `lever ${SLOT_OF[n]} handle button #${n}` : `#${n}?`}${goAroundButtons.includes(n) ? ' GA' : ''}`;
+    // compact: "L5 #12 GA"; the full name ("lever 5 handle button #12") is in the tooltip and the log
+    const text = `${n in SLOT_OF ? `L${SLOT_OF[n]} ` : n in HANDLE_BUTTONS ? `L${HANDLE_BUTTONS[n]}? ` : ''}#${n}${goAroundButtons.includes(n) ? ' GA' : ''}`;
     if (c.textContent !== text) c.textContent = text;
     c.title = `${otherName(n)}${goAroundButtons.includes(n) ? ', counts as the go-around button' : ''}`;
     c.classList.toggle('on', pressed.has(n) || now - (q.userData.lastPress[n] || 0) < 300);
@@ -299,7 +300,7 @@ quadrants.addEventListener('connect', (e) => {
   $('previewBox').hidden = true;                 // real (or pretend) quadrants replace the preview
   const mock = q.hidDevice ? bus?.quadrants.find((m) => m.hidDevice === q.hidDevice) : bus?.quadrants[q.gamepadIndex];
   const card = document.createElement('div');
-  card.className = 'card';
+  card.className = 'card qcard';                  // qcard: a connected quadrant, a little less room for its picture
   card.innerHTML = `<h3></h3> <button type="button" class="identify" title="Turns every light on this quadrant on for 3 seconds, to see which one it is">Light test</button>
     <button type="button" class="forget" title="Disconnect this quadrant and make the browser forget it">Disconnect &amp; forget</button>
     <canvas class="pic" width="${PICTURE_W}" height="${PICTURE_H}"></canvas><div class="others"></div><p class="hint"></p><p class="raw"></p><details class="levers"></details>`;
@@ -381,12 +382,7 @@ if (!params.has('flat')) {
 if (view3d) {
   view3d.sync(plane);
   view3d.start();
-  const { LIVERY_PATTERNS } = await import('./plane3d/plane.js');
-  $('pattern').innerHTML = LIVERY_PATTERNS.map((p) => `<option>${p}</option>`).join('');
-  $('palette').innerHTML = view3d.palettes.map((c, i) => `<option value="${i}">colors ${i + 1}</option>`).join('');
-  const paint = () => view3d.setLivery({ pattern: $('pattern').value, colors: view3d.palettes[Number($('palette').value)] });
-  $('pattern').onchange = $('palette').onchange = paint;
-  $('mode').onchange = () => view3d.setMode($('mode').value);
+  // one fixed look, as on the switch panel demo: its default paint (white, red and navy stripes) in a dim hangar
   $('camera').onchange = () => view3d.setView($('camera').value);
 } else {
   $('view3d').classList.add('flat');
@@ -398,6 +394,9 @@ function drawWords(lights) {
   const lit = litAnnunciators(lights), ann = $('annunciators');
   const html = lit.length ? lit.map((n) => `<span class="${WARNINGS.has(n) ? 'warn' : ''}">${annunciatorLabel(n)}</span>`).join('') : 'no warning lights on';
   if (ann.dataset.html !== html) { ann.innerHTML = html; ann.dataset.html = html; }
+  // ...and why each is lit, in plain words (e.g. the mixture at cutoff stops the engine)
+  const why = whyLit(plane, lightsFor(plane)).join(' '), whyEl = $('why');
+  if (whyEl.textContent !== why) { whyEl.textContent = why; whyEl.hidden = !why; }
   const items = partItems(plane), list = $('partsList');
   items.forEach(([name, state, what], i) => {
     const li = list.children[i] || list.appendChild(document.createElement('li'));
@@ -418,13 +417,14 @@ function tick() {
     const f = q.userData.knobFlash;
     drawPicture(q.userData.ctx, {
       state: viewState(q), shown: q.canLight ? q.shown : null, canLight: q.canLight, trimTurns: q.userData.trimTurns,
-      knobTurns: q.userData.knobTurns, knobFlash: performance.now() - f.at < 600 ? f.dir : 0,
+      knobFlash: performance.now() - f.at < 700 ? f.dir : 0, knobFade: 1 - (performance.now() - f.at) / 700,
       flaps: plane.flaps, switchLabels: SWITCH_NAMES, leverLabels: LEVER_NAMES, handles,
     });
     drawOthers(q);
     const raw = q.userData.card?.querySelector('.raw'), k = q.pulses;
-    if (raw) raw.textContent = `Axes: ${Object.entries(q.state.axes).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ') || '(none yet)'}  |  Buttons held: ${[...q.state.pressed].sort((a, b) => a - b).join(', ') || 'none'}` +
+    const rawText = `Axes: ${Object.entries(q.state.axes).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ') || '(none yet)'}  |  Buttons held: ${[...q.state.pressed].sort((a, b) => a - b).join(', ') || 'none'}` +
       `  |  Clicks counted: knob INC (#13) ${k.KNOB_UP} · DEC (#14) ${k.KNOB_DOWN} · trim up (#23) ${k.TRIM_UP} · down (#22) ${k.TRIM_DOWN}`;
+    if (raw && raw.textContent !== rawText) { raw.textContent = rawText; raw.title = rawText; }
   }
   const p = plane, s = p.selected, on = (b) => (b ? 'ON' : 'off');
   drawDisplay(apCtx, { selected: p.selected, mode: p.mode, powered: avionicsOn(p), goAround: p.goAround > 0 });

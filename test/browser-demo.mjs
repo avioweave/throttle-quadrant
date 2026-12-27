@@ -114,7 +114,7 @@ s = await page.evaluate(() => ({ ap: demo.plane.ap, hdg: demo.plane.selected.HDG
 check('AUTO PILOT and HDG buttons light their lights', s.ap.AUTOPILOT && s.ap.HDG && s.lights.AUTOPILOT && s.lights.HDG && !s.lights.NAV, JSON.stringify(s.ap));
 check('selector on HDG, knob -2: heading 000 -> 358 (wraps)', s.mode === 'HDG' && s.hdg === 358, JSON.stringify(s));
 s = await page.evaluate(() => ({ turns: demo.preview.userData.knobTurns, pulses: demo.preview.pulses, log: [...document.querySelectorAll('#log li')].map((li) => li.textContent).filter((t) => /knob (INC|DEC)/.test(t)) }));
-check('knob: each click turns the pictured knob and logs one line (DEC → HDG 359, DEC → HDG 358)', s.turns === -2 && s.pulses.KNOB_DOWN === 2 && s.log.length === 2 && /DEC → HDG 358/.test(s.log[0]) && /DEC → HDG 359/.test(s.log[1]), JSON.stringify(s));
+check('knob: each click is counted and logs one line (DEC → HDG 359, DEC → HDG 358)', s.turns === -2 && s.pulses.KNOB_DOWN === 2 && s.log.length === 2 && /DEC → HDG 358/.test(s.log[0]) && /DEC → HDG 359/.test(s.log[1]), JSON.stringify(s));
 await click('#preview', 'knob', +1);
 await page.waitForTimeout(150);
 px = await pixel('#preview', 'knob', +1, 4, -12);
@@ -155,12 +155,16 @@ const box = await chip.boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await wait(250);
 s = await page.evaluate(() => ({ on: document.querySelector('#previewOthers .chip[data-n="12"]').classList.contains('on'), text: document.querySelector('#previewOthers .chip[data-n="12"]').textContent, held: demo.preview.state.pressed.has(12), ga: demo.plane.goAround, banner: !document.getElementById('goAround').hidden, log: document.querySelector('#log li').textContent, list: demo.goAroundButtons }));
 await page.mouse.up();
-check('go-around handle in slot 5: button #12 ("lever 5 handle button #12 GA") lights, GO AROUND banner, go-around running', s.on && s.held && /^lever 5 handle button #12 GA$/.test(s.text) && JSON.stringify(s.list) === '[12]' && s.ga > 0 && s.banner && /GO AROUND/.test(s.log), JSON.stringify(s));
+check('go-around handle in slot 5: button #12 (chip "L5 #12 GA") lights, GO AROUND banner, go-around running', s.on && s.held && s.text === 'L5 #12 GA' && JSON.stringify(s.list) === '[12]' && s.ga > 0 && s.banner && /GO AROUND/.test(s.log), JSON.stringify(s));
 await wait(300);
 s = await page.evaluate(() => [...document.querySelectorAll('#log li')].slice(0, 4).map((li) => li.textContent));
 check('log: "#12 pressed (lever 5 handle button #12, go-around)" and "#12 released" lines', s.some((t) => /#12 pressed \(lever 5 handle button #12, go-around\)/.test(t)) && s.some((t) => /#12 released/.test(t)), JSON.stringify(s));
+s = await page.evaluate(() => [...document.querySelectorAll('#previewOthers .chip')].map((c) => [c.textContent, c.title]));
+check('compact chips by slot (L1 #29 ... L5 #12 GA), full name in the tooltip; unseen #30/#48 not shown', JSON.stringify(s.map((c) => c[0])) === JSON.stringify(['L1 #29', 'L2 #9', 'L3 #10', 'L4 #11', 'L5 #12 GA']) && s[0][1] === 'lever 1 handle button #29' && /^lever 5 handle button #12, counts as the go-around button$/.test(s[4][1]), JSON.stringify(s));
+await page.evaluate(() => { const m = demo.previewBus.quadrants[0]; m.press(30); m.release(30); });
+await wait(300);
 s = await page.evaluate(() => [...document.querySelectorAll('#previewOthers .chip')].map((c) => c.textContent));
-check('chips labeled by slot: lever 1 handle button #29 ... lever 4 handle button #11', JSON.stringify(s.filter((t) => /^lever \d handle button/.test(t))) === JSON.stringify(['lever 1 handle button #29', 'lever 2 handle button #9', 'lever 3 handle button #10', 'lever 4 handle button #11', 'lever 5 handle button #12 GA']), JSON.stringify(s));
+check('an unconfirmed handle button (#30) gets a chip once seen ("L3? #30")', s.includes('L3? #30'), JSON.stringify(s));
 await click('#preview', 'switch', 5);                      // PARKING BRAKE off
 await click('#preview', 'gear', 'up');
 await wait(900);
@@ -194,6 +198,15 @@ check('3D: the canvas really drew the airplane (bright, non-background pixels ne
 s = await page.evaluate(() => ({ ann: document.getElementById('annunciators').textContent, words: document.getElementById('partsList').children.length }));
 check('annunciators the pretend airplane has on are listed under the 3D view; word list filled', /PARKING BRAKE|MASTER/.test(s.ann) || /no warning lights/.test(s.ann), JSON.stringify(s));
 await page.locator('#view3d').screenshot({ path: `${out}/demo-3d.png` });
+// mixture (lever 3) to cutoff: engine stops, the cautions light and a plain-words line says why; lights stay on
+const lightsBefore = await page.evaluate(() => JSON.stringify(demo.view3d.render(0.1).lights));
+await page.evaluate(() => demo.previewBus.quadrants[0].setLever(3, 0));
+await wait(600);
+s = await page.evaluate(() => ({ engine: demo.plane.engine, why: document.getElementById('why').textContent, shown: !document.getElementById('why').hidden, ann: document.getElementById('annunciators').textContent, lights: demo.view3d.render(0.1).lights }));
+check('mixture at cutoff: engine stops, LOW OIL / VACUUM / LOW VOLTS lit, "why" line explains it', !s.engine && s.shown && /^Mixture at cutoff .*engine stopped, so oil pressure, vacuum and alternator charging drop/.test(s.why) && /LOW VOLTS/.test(s.ann), JSON.stringify(s).slice(0, 400));
+check('outside lights stay as they were when the engine stops (battery powered; no taxi/landing switching)', JSON.stringify({ ...s.lights, taxiShining: undefined }) === JSON.stringify({ ...JSON.parse(lightsBefore), taxiShining: undefined }) && s.lights.nav && s.lights.beacon && !s.lights.landing && !s.lights.taxi, JSON.stringify({ before: lightsBefore, after: s.lights }));
+await page.locator('#view3d').screenshot({ path: `${out}/demo-why-cutoff.png` });
+await page.evaluate(() => demo.previewBus.quadrants[0].setLever(3, 1));
 // handles as fitted on the test quadrant: blue, blue, red, red, none, go-around; changeable in "Handles fitted"
 await page.evaluate(() => { const m = demo.previewBus.quadrants[0]; m.setLever(5, 0.5); m.setLever(2, 0.5); });
 await wait(300);
@@ -327,15 +340,19 @@ s = await page.evaluate(() => ({ cards: document.querySelectorAll('#quadrantList
 check('game controller: after Disconnect the closed quadrant no longer flies the airplane', s.cards === 0 && Math.abs(s.lever - 0.5) < 0.05, JSON.stringify(s));
 
 // ---- 6. laptop screens: quadrant picture and autopilot display on screen together, no scrolling
-for (const [w, h] of [[1440, 760], [1280, 700]]) {
+for (const [w, h, q] of [[1440, 760, ''], [1280, 700, ''], [1440, 760, '?mock=1'], [1280, 700, '?mock=1']]) {
   await page.setViewportSize({ width: w, height: h });
-  await page.goto(url(''));
+  await page.goto(url(q));
   await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+  if (q) { await page.click('#connect'); await page.waitForSelector('#quadrantList .card canvas'); }
   await wait(300);
-  s = await page.evaluate(() => Object.fromEntries(['preview', 'apDisplay', 'plane3d'].map((id) => { const el = document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); return [id, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom), right: Math.round(r.right) }]; })));
+  s = await page.evaluate(() => Object.fromEntries(['preview', 'apDisplay', 'plane3d'].map((id) => { const el = id === 'preview' ? document.querySelector('.col-quadrant .card:not([hidden]) canvas.pic') : document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); return [id, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom), right: Math.round(r.right) }]; })));
   const fits = (r) => !r || (r.y >= 0 && r.bottom <= h && r.right <= w && r.w > 200);
-  check(`${w}x${h}: picture, autopilot display and 3D view fit on one screen`, fits(s.preview) && fits(s.apDisplay) && fits(s.plane3d) && s.preview.w > 600 && s.plane3d.w > 400 && s.plane3d.h > 300, JSON.stringify(s));
-  await page.screenshot({ path: `${out}/demo-${w}x${h}.png` });
+  const page1 = await page.evaluate(() => { const c = document.querySelector('.col-quadrant'); const hb = document.getElementById('handlesBox').getBoundingClientRect(); return { sh: document.documentElement.scrollHeight, sw: document.documentElement.scrollWidth, colS: c.scrollHeight, colC: c.clientHeight, handlesBottom: Math.round(hb.bottom), overlay: document.querySelectorAll('#view3d .labels, #view3d .tag, #view3d .chips, #pattern, #palette, #mode').length }; });
+  check(`${w}x${h}${q}: no page scrolling, nothing below the fold (page ${page1.sh}x${page1.sw}, left column ${page1.colS}/${page1.colC}, Handles fitted line ends at ${page1.handlesBottom})`, page1.sh <= h && page1.sw <= w && page1.colS <= page1.colC + 1 && page1.handlesBottom <= h, JSON.stringify(page1));
+  check(`${w}x${h}${q}: no text overlaid on the 3D view, no paint/background pickers`, page1.overlay === 0, JSON.stringify(page1));
+  check(`${w}x${h}${q}: picture, autopilot display and 3D view fit on one screen`, fits(s.preview) && fits(s.apDisplay) && fits(s.plane3d) && s.preview.w > 600 && s.plane3d.w > 400 && s.plane3d.h > 300, JSON.stringify(s));
+  await page.screenshot({ path: `${out}/demo-${w}x${h}${q ? '-connected' : ''}.png` });
 }
 
 // ---- 7. no WebGL (?flat=1): note and word list instead of the 3D view

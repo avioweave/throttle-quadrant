@@ -367,9 +367,11 @@ export function buildRetractablePlane({ registration, pattern, colors, paint } =
     const key = side < 0 ? 'left' : 'right';
     const pivot = new THREE.Group();
     const pz = wingLE(MAIN_S) + MAIN_X * wingChord(MAIN_S);
-    pivot.position.set(side * MAIN_S, wingSurfaceY(MAIN_S, MAIN_X, false) + 0.07, pz); group.add(pivot);
-    mesh(strut(MAIN_LEG), M.metal, pivot);
-    const w = wheel(WHEEL_R, 0.12); w.position.set(-side * 0.08, -MAIN_LEG, 0); pivot.add(w);
+    // the pivot sits just above the lower skin and the wheel close beside the leg, so the folded wheel lies inside the
+    // wing's thickness (it used to poke out of the top skin)
+    pivot.position.set(side * MAIN_S, wingSurfaceY(MAIN_S, MAIN_X, false) + 0.035, pz); group.add(pivot);
+    mesh(strut(MAIN_LEG), M.metal, pivot, `strut-${key}`);
+    const w = wheel(WHEEL_R, 0.12); w.name = `wheel-${key}`; w.position.set(-side * 0.055, -MAIN_LEG, 0); pivot.add(w);
     // the door on the leg covers it when it's folded (outboard of the leg while down)
     const ld = new THREE.BoxGeometry(0.008, 0.5, 0.2); ld.translate(side * 0.05, -0.28, 0);
     mesh(ld, M.base, pivot, 'leg-door');
@@ -390,8 +392,8 @@ export function buildRetractablePlane({ registration, pattern, colors, paint } =
   nosePivot.position.set(0, 0.98, NOSE_Z); group.add(nosePivot);
   const groundY = mains.left.position.y - MAIN_LEG - WHEEL_R;   // where the main tires touch
   const noseLeg = nosePivot.position.y - groundY - NOSE_R;
-  mesh(strut(noseLeg, 0.032), M.metal, nosePivot);
-  const nw = wheel(NOSE_R, 0.1); nw.position.y = -noseLeg; nosePivot.add(nw);
+  mesh(strut(noseLeg, 0.032), M.metal, nosePivot, 'strut-nose');
+  const nw = wheel(NOSE_R, 0.1); nw.name = 'wheel-nose'; nw.position.y = -noseLeg; nosePivot.add(nw);
   const fork = new THREE.BoxGeometry(0.16, 0.05, 0.05); fork.translate(0, -noseLeg + NOSE_R * 0.95, 0); mesh(fork, M.metal, nosePivot);
   anchor('noseGear', 0, -noseLeg * 0.6, 0, nosePivot);
   // nose well and its two doors, hinged along their outer edges

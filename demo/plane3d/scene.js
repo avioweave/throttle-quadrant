@@ -1,29 +1,17 @@
 // scene.js - the demo's 3D quarter view: the retractable plane (plane.js, copied unchanged from the AvioWeave Switch
 // Panel demo, MIT, same author) on jacks in a hangar, seen from the front left and a little above, driven by the
-// throttle quadrant's pretend airplane (airplane.js via parts.js), with flaps and a trim tab added (surfaces.js) and
-// plain-words labels over the canvas. Adapted from the switch panel demo's scene.js.
+// throttle quadrant's pretend airplane (airplane.js via parts.js), with flaps and a trim tab added (surfaces.js). No
+// text is drawn over the view: the word list under it names every part. One fixed paint (the switch panel's default:
+// white with red and navy stripes) in a dim hangar. Adapted from the switch panel demo's scene.js.
 // Returns null when the browser has no WebGL (main.js then shows the word list only).
 import * as THREE from 'three';
 import { buildRetractablePlane, LIVERY_PALETTES } from './plane.js';
 import { addSurfaces } from './surfaces.js';
 import { sceneState } from '../parts.js';
-import { avionicsOn } from '../airplane.js';
 
 export function webglAvailable() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
 }
-
-// Labels: only for what the picture alone doesn't make obvious (the lights, propeller, pitot heat and de-ice speak for
-// themselves; the word list under the view names every part). Which anchor, the words, whether it is "on", and where
-// the words sit relative to the part (screen px).
-const LABELS = [
-  ['flaps', (a) => `flaps ${[0, 10, 20, 30][a.flaps]}°`, (a) => a.flaps > 0, [-150, 34]],
-  ['trimTab', (a) => `trim tab ${a.trim > 0 ? 'nose up' : a.trim < 0 ? 'nose down' : 'neutral'}`, (a) => a.trim !== 0, [-40, -40]],
-  ['cowl', (a) => `cowl flaps ${Math.round((a.levers[4] ?? 0) * 100)}%`, (a) => (a.levers[4] ?? 0) > 0.05, [-135, 50]],
-  ['noseGear', (a) => `nose wheel ${wordOf(a.gearPos)}`, (a) => a.gearPos > 0, [12, 58]],
-  ['mainGear', (a) => `main wheels ${wordOf(a.gearPos)}`, (a) => a.gearPos > 0, [-10, 52]],
-];
-const wordOf = (v) => (v >= 1 ? 'down' : v <= 0 ? 'up' : 'moving');
 
 export function createView3d(figure, { livery = {} } = {}) {
   if (!webglAvailable()) return null;
@@ -98,16 +86,6 @@ export function createView3d(figure, { livery = {} } = {}) {
     api.state.mode = mode;
   }
 
-  // ---- labels over the canvas
-  const overlay = figure.querySelector('.labels');
-  const svg = overlay.querySelector('svg');
-  const items = LABELS.map(([key, words, on, [dx, dy]]) => {
-    const el = document.createElement('span'); el.className = 'tag'; el.dataset.key = key; overlay.append(el);
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); svg.append(line);
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', '2.5'); svg.append(dot);
-    return { key, words, on, dx, dy, el, line, dot };
-  });
-  const chips = figure.querySelector('.chips');
 
   // ---- size and camera: frame the whole airplane whatever the canvas shape
   // Two quarter views. 'rear' (the default here) looks from behind the left wing and above, so the flaps and the
@@ -132,7 +110,6 @@ export function createView3d(figure, { livery = {} } = {}) {
 
   // ---- per frame
   let airplane = null, last = performance.now(), raf = 0;
-  const tmp = new THREE.Vector3();
   function apply(a, dt) {
     const S = sceneState(a), L = S.lights, day = mode === 'day';
     plane.update({ ...S, cabinBright: day ? 2.2 : 1 }, dt);
@@ -144,48 +121,10 @@ export function createView3d(figure, { livery = {} } = {}) {
     taxiPool.visible = taxi; taxiPool.material.opacity = day ? 0.12 : 0.42;
     landingPool.visible = !!L.landing; landingPool.material.opacity = day ? 0.22 : 0.6;
   }
-  function labels(a) {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    // place each label near its part, then nudge it down (or up) until it overlaps no label placed before it
-    const placed = [];
-    const hits = (r) => placed.some((p) => r.x < p.x + p.w + 3 && r.x + r.w + 3 > p.x && r.y < p.y + p.h + 1 && r.y + r.h + 1 > p.y);
-    const order = items.map((it) => {
-      plane.anchors[it.key].getWorldPosition(tmp).project(camera);
-      return { it, x: (tmp.x + 1) / 2 * w, y: (1 - tmp.y) / 2 * h, off: Math.abs(tmp.x) > 1.02 || Math.abs(tmp.y) > 1.02 || tmp.z > 1 };
-    }).sort((p, q) => (p.y + p.it.dy) - (q.y + q.it.dy));
-    for (const { it, x, y, off } of order) {
-      it.el.hidden = off; it.line.style.display = it.dot.style.display = off ? 'none' : '';
-      if (off) continue;
-      const text = it.words(a), on = !!it.on(a);
-      if (it.el.textContent !== text) { it.el.textContent = text; it.width = 0; }
-      it.el.classList.toggle('on', on);
-      const lw = it.width ||= it.el.offsetWidth || text.length * 6.5, lh = 16;
-      const r = { x: Math.max(2, Math.min(w - lw - 2, x + it.dx)), y: Math.max(2, Math.min(h - lh - 2, y + it.dy - lh / 2)), w: lw, h: lh };
-      for (let k = 1; k < 30 && hits(r); k++) r.y = Math.max(2, Math.min(h - lh - 2, y + it.dy - lh / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (lh + 2)));
-      placed.push(r);
-      const lx = r.x, ly = r.y + lh / 2 + 4;
-      it.el.style.transform = `translate(${lx}px, ${r.y}px)`;
-      it.line.setAttribute('x1', x); it.line.setAttribute('y1', y); it.line.setAttribute('x2', lx + 6); it.line.setAttribute('y2', ly - 4);
-      it.dot.setAttribute('cx', x); it.dot.setAttribute('cy', y);
-      it.line.classList.toggle('on', on); it.dot.classList.toggle('on', on);
-    }
-    const p = !!a.switches[1];
-    const chipText = [
-      [`battery ${p ? 'on' : 'off'} · avionics ${avionicsOn(a) ? 'on' : 'off'}`, p],
-      [a.engine ? `engine ${Math.round(a.rpm)} rpm` : a.rpm > 5 ? 'engine cranking' : 'engine stopped', a.engine],
-      [`fuel pump ${a.switches[2] ? 'running' : 'off'}`, !!a.switches[2]],
-    ];
-    chipText.forEach(([t, on], i) => {
-      const c = chips.children[i] || chips.appendChild(document.createElement('span'));
-      if (c.textContent !== t) c.textContent = t;
-      c.classList.toggle('on', !!on);
-    });
-  }
   function render() {
     const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
     camera.updateMatrixWorld();
-    if (airplane) { apply(airplane, dt); labels(airplane); }
+    if (airplane) apply(airplane, dt);
     renderer.render(scene, camera);
     Object.assign(api.state, { gear: { ...plane.view.gear }, doors: { ...plane.view.doors }, propRpm: plane.view.rpm, propAngle: plane.view.propAngle, propDisc: plane.view.propDisc, lights: { ...plane.view.lights }, cabin: { ...plane.view.cabin }, pitotHeat: plane.view.pitotHeat, deIce: plane.view.deIce, cowl: plane.view.cowl, cowlFlap: plane.view.cowlFlap, cowlDeg: plane.view.cowlDeg, flapDeg: surfaces.view.flapDeg, tabDeg: surfaces.view.tabDeg, livery: plane.view.livery, frames: api.state.frames + 1 });
   }
