@@ -6,6 +6,7 @@
 <title>AvioWeave Throttle Quadrant demo</title>
 <meta name="description" content="Fly a tiny pretend airplane from a USB throttle quadrant in the browser (WebHID). Works without hardware too.">
 <link rel="stylesheet" href="demo/style.css">
+<script type="importmap">{ "imports": { "three": "./demo/vendor/three.module.min.js" } }</script>
 </head>
 <body>
 <header>
@@ -38,6 +39,22 @@
       <section id="apBox">
         <canvas id="apDisplay" width="660" height="172" title="Click a number to point the selector at it; click a button to switch that mode"></canvas>
       </section>
+      <figure id="view3d" class="view3d">
+        <div class="viewport">
+          <canvas id="plane3d" aria-label="3D view of the pretend airplane"></canvas>
+          <div class="labels"><svg aria-hidden="true"></svg></div>
+          <div class="chips"></div>
+        </div>
+        <p class="nogl" hidden>This browser can't draw 3D (no WebGL), so the airplane isn't shown. The word list below
+          tells what every part is doing.</p>
+        <div id="annunciators" class="ann" aria-label="Warning lights the pretend airplane has on"></div>
+        <figcaption class="paint">
+          <label>Paint <select id="pattern"></select></label>
+          <select id="palette" aria-label="Paint colors"></select>
+          <label>View <select id="camera"><option value="rear">from behind (flaps, trim tab)</option><option value="front">from the front (cabin)</option></select></label>
+          <label>Background <select id="mode"><option value="dim">dim hangar</option><option value="day">daylight</option></select></label>
+        </figcaption>
+      </figure>
     </div>
   </div>
 
@@ -50,6 +67,10 @@
      runs and the warning lights go out (or click it up, wait, click it down). Push lever 1 (throttle) forward, flip
      switch 5 (PARKING BRAKE) down, then raise the gear: red while it moves, dark when it is up. Turn the selector and
      the knob to change the autopilot numbers.</p>
+  <section>
+    <h3>The airplane, part by part</h3>
+    <ul id="partsList" class="legend"></ul>
+  </section>
   <section>
     <h3>Lever, button and switch log</h3>
     <ul id="log" class="log"></ul>

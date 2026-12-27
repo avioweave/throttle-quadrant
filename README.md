@@ -14,7 +14,7 @@ Honeycomb; the name is used only to say which hardware this talks to.
 
 **Live demo:** https://lewismoten.github.io/avioweave-throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
 
-> Status: 0.1.1, early. Built from published documentation and first tested on a real quadrant (macOS + Chrome):
+> Status: 0.2.0, early. Built from published documentation and first tested on a real quadrant (macOS + Chrome):
 > the chooser, every light, every switch and all six levers work (see What we learned on real hardware). The
 > autopilot knob is being fixed. The input side reads the device's own HID description, so it does not depend on
 > guessed bytes.
@@ -230,6 +230,25 @@ and red detent-zone lines, a 45 to 0 degree scale, FLAP UP 0 2 5 10 15 25 30 40 
 trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** below the readout to match your
 own quadrant (blue, red, black, black with a go-around button, white, or none per lever; kept in the browser). An
 empty slot's lever still reports its axis.
+
+Beside it, a **3D airplane** (a retractable-gear single, seen in a hangar from behind the left wing; a View menu
+switches to the front) moves with the quadrant: the levers set the propeller speed (it blurs into a disc when the
+engine runs) and lever 4 opens the cowl flaps; the gear lever folds the wheels (the quadrant's gear lights go red
+while they move, green when down and locked, off when up); the flaps lever swings the flaps behind the wing
+(0, 10, 20, 30 degrees); the trim wheel moves the orange trim tab on the left elevator (the opposite way to the
+elevator it trims); switch 4 ANTI ICE lights the wing boots and the pitot heat. The quadrant has no light switches,
+so the outside lights follow simple rules: nav lights with the battery, beacon while the engine runs or cranks,
+strobes once the parking brake is off, taxi light with the gear down at low power, landing light at high power.
+Under the view, the warning lights the pretend airplane has on are listed (the same ones the quadrant shows), and a
+word list further down names every part's state. Without WebGL (or with `?flat=1`) the page shows a note and the
+word list instead.
+
+The airplane model, its paint schemes and the hangar scene come from the
+[AvioWeave Switch Panel](https://github.com/lewismoten/avioweave-switch-panel) demo (MIT, same author):
+`demo/plane3d/plane.js` and `livery.js` are copied unchanged, `scene.js` is adapted, and `surfaces.js` adds the flaps
+and the trim tab. The 3D view uses [three.js](https://threejs.org/) (MIT license, copied unchanged into
+`demo/vendor/three.module.min.js`, release r170, with its license in `demo/vendor/three-LICENSE`). The demo needs no
+build step; the library in `src/` still has no dependencies.
 
 Under each picture, **Other buttons** lists the lever handle buttons (and any button number the tables don't list
 once it is pressed); each one lights while held and logs `#N pressed` / `#N released`. A handle with no button,
@@ -511,9 +530,10 @@ protocol manual that we could find.
 ## Tests
 
 ```sh
-npm test                                   # = node --test test/: library against the mock quadrants
+npm test                                   # = node --test test/: library against the mock quadrants, plus the demo airplane rules
 node test/browser-demo.mjs URL [shotsdir]  # demo page test with Playwright: real mouse clicks and drags on the
-                                           # pictures, screenshots into shotsdir; needs Playwright installed
+                                           # pictures, 3D state and real pixels (SwiftShader WebGL), layout at
+                                           # 1440x760 and 1280x700, no-WebGL word list; screenshots into shotsdir
 ```
 
 ## License

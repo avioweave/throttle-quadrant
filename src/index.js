@@ -2,7 +2,7 @@
 // simulator peripherals: read the six levers, buttons, switches, gear and flaps levers, trim wheel and autopilot
 // knob of a USB throttle quadrant (USB 294B:1901), and set its autopilot button lights, gear lights and warning
 // lights, from a web page (WebHID, or the Gamepad API without lights). No dependencies, no build step.
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 export { ThrottleQuadrants, FILTERS } from './quadrants.js';
 export { ThrottleQuadrant } from './quadrant.js';
 export { createMockQuadrants } from './mock.js';

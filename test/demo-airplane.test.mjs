@@ -43,3 +43,20 @@ test('go-around: full power and flaps 1 for a few seconds, then the throttle lev
   assert.equal(p.goAround, 0);
   assert.ok(p.rpm < 1000, `back to idle afterwards (rpm ${Math.round(p.rpm)})`);
 });
+
+test('3D state from the pretend airplane: gear, flaps, trim, cowl flaps (lever 4), lights by simple rules', async () => {
+  const { sceneState, outsideLights, partItems, litAnnunciators } = await import('../demo/parts.js');
+  const p = createAirplane();
+  let s = sceneState(p);
+  assert.deepEqual(s.gear, { nose: 1, left: 1, right: 1 });
+  assert.equal(s.avionics, false);
+  assert.deepEqual(outsideLights(p), { nav: false, panel: false, beacon: false, strobe: false, taxi: false, landing: false });
+  Object.assign(p.switches, { 1: true, 4: true, 5: false }); p.engine = true; p.levers[1] = 0.3; p.levers[4] = 0.6; p.flaps = 2; p.trim = -3; p.gearPos = 0.4;
+  s = sceneState(p);
+  assert.deepEqual([s.flaps, s.trim, s.cowlOpen, s.gear.nose, s.avionics, s.deIce, s.pitotHeat], [2, -3, 0.6, 0.4, true, true, true]);
+  assert.equal(s.lights.taxi, false, 'no taxi light with the gear moving');
+  p.gearPos = 1; assert.equal(outsideLights(p).taxi, true);
+  p.levers[1] = 0.9; assert.deepEqual([outsideLights(p).taxi, outsideLights(p).landing], [false, true]);
+  assert.ok(partItems(p).some(([name, state]) => name === 'Flaps' && /notch 2/.test(state)));
+  assert.deepEqual(litAnnunciators(lightsFor(p)), ['ANTI_ICE']);
+});

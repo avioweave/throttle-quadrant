@@ -3,11 +3,13 @@
 //   index.html                  real quadrant (Chrome / Edge): click Connect quadrant, pick it in the browser's window
 //   index.html?mock=1           a pretend quadrant behind Connect (&quadrants=2 for two), clickable like the preview
 //   index.html?mock=1&real=1    the same, but its picture behaves like a REAL quadrant's (for testing that path)
+//   index.html?flat=1           acts as if the browser had no WebGL (no 3D view, the word list carries everything)
 // Without any quadrant the page shows a pretend quadrant ("preview") you can click, so it works everywhere.
 import { ThrottleQuadrants, createMockQuadrants, LIGHTS, AXIS_NAMES, LEVERS, HANDLE_BUTTONS, GO_AROUND_BUTTONS, BUTTON_BY_NUMBER } from '../src/index.js';
 import { createAirplane, step, lightsFor, turnKnob, shownValue, pressApButton, moveFlaps, goAround, avionicsOn, SWITCH_NAMES, LEVER_NAMES } from './airplane.js';
 import { drawPicture, hitTest, leverValueAt, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H, DEFAULT_HANDLES, HANDLE_CHOICES } from './picture.js';
 import { drawDisplay, displayHit, DISPLAY_W, DISPLAY_H } from './autopilot-display.js';
+import { partItems, litAnnunciators, annunciatorLabel } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -349,11 +351,45 @@ $('useGamepad').onclick = () => {
 };
 if (canUseHid) quadrants.reconnect();            // quadrants allowed on an earlier visit come back with no click
 
+// ---------------------------------------------------------------- the 3D airplane (or, without WebGL, words only)
+let view3d = null;
+if (!params.has('flat')) {
+  try { view3d = (await import('./plane3d/scene.js')).createView3d($('view3d')); } catch (err) { console.warn('3D view not available:', err); }
+}
+if (view3d) {
+  view3d.sync(plane);
+  view3d.start();
+  const { LIVERY_PATTERNS } = await import('./plane3d/plane.js');
+  $('pattern').innerHTML = LIVERY_PATTERNS.map((p) => `<option>${p}</option>`).join('');
+  $('palette').innerHTML = view3d.palettes.map((c, i) => `<option value="${i}">colors ${i + 1}</option>`).join('');
+  const paint = () => view3d.setLivery({ pattern: $('pattern').value, colors: view3d.palettes[Number($('palette').value)] });
+  $('pattern').onchange = $('palette').onchange = paint;
+  $('mode').onchange = () => view3d.setMode($('mode').value);
+  $('camera').onchange = () => view3d.setView($('camera').value);
+} else {
+  $('view3d').classList.add('flat');
+  $('view3d').querySelector('.nogl').hidden = false;
+}
+const WARNINGS = new Set(['MASTER_WARNING', 'ENGINE_FIRE']);
+function drawWords(lights) {
+  // the warning lights the pretend airplane has on (the same ones the quadrant shows)
+  const lit = litAnnunciators(lights), ann = $('annunciators');
+  const html = lit.length ? lit.map((n) => `<span class="${WARNINGS.has(n) ? 'warn' : ''}">${annunciatorLabel(n)}</span>`).join('') : 'no warning lights on';
+  if (ann.dataset.html !== html) { ann.innerHTML = html; ann.dataset.html = html; }
+  const items = partItems(plane), list = $('partsList');
+  items.forEach(([name, state, what], i) => {
+    const li = list.children[i] || list.appendChild(document.createElement('li'));
+    const text = `${name}: ${state}. ${what}`;
+    if (li.dataset.text !== text) { li.dataset.text = text; li.innerHTML = ''; const b = document.createElement('b'); b.textContent = `${name}: ${state}.`; li.append(b, ` ${what}`); }
+  });
+}
+
 // ---------------------------------------------------------------- 10 times a second: fly, light, draw
 const allLights = (on) => Object.fromEntries(LIGHTS.map((l) => [l.name, !!on[l.name]]));
 function tick() {
   step(plane, 0.1);
   const lights = allLights(lightsFor(plane));
+  drawWords(lights);
   const list = [...quadrants.quadrants, ...($('previewBox').hidden ? [] : [preview])];
   for (const q of list) {
     if (q.canLight) q.setLights(lights);         // unchanged lights are not sent again, so this is cheap
@@ -389,4 +425,4 @@ function log(text) {
 }
 
 // for tests and the browser console
-window.demo = { plane, quadrants, bus, preview, previewBus, tick, viewState, get goAroundButtons() { return goAroundButtons; } };
+window.demo = { plane, quadrants, bus, preview, previewBus, tick, viewState, view3d, partItems, get goAroundButtons() { return goAroundButtons; } };

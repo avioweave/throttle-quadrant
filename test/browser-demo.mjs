@@ -13,8 +13,14 @@ const url = (query) => base.replace(/\/?$/, '/') + query;
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
 
-const browser = await chromium.launch();
+// SwiftShader WebGL (headless has no GPU). The page's own render loop is stopped after every load (init script below):
+// under SwiftShader on a busy host it starves the test; checks draw frames on demand with demo.view3d.render(dt).
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
+page.setDefaultTimeout(120000);
+await page.addInitScript(() => {
+  const t = setInterval(() => { if (window.demo) { clearInterval(t); if (window.demo.view3d) { window.demo.view3d.stop(); window.demo.view3d.start = () => {}; } } }, 10);
+});
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -166,6 +172,24 @@ await wait(300);
 s = await page.evaluate(() => ({ flaps: demo.plane.flaps, trim: demo.plane.trim, reverse: demo.plane.reverse, lever: demo.plane.levers[1], fl: demo.preview.state.flaps }));
 check('flaps lever down twice = notch 2 and springs back to center; trim +1', s.flaps === 2 && s.fl === 'center' && s.trim === 1, JSON.stringify(s));
 check('lever 1 past its detent: reverse, lever at 0', s.reverse === true && s.lever === 0, JSON.stringify(s));
+
+// ---- the 3D airplane follows the quadrant: flaps, trim tab, gear, propeller, cowl flaps; real pixels drawn
+const view = (seconds = 3) => page.evaluate((n) => { let st; for (let i = 0; i < n; i++) st = demo.view3d.render(0.1); return JSON.parse(JSON.stringify(st)); }, Math.round(seconds * 10));
+s = await view(3);
+check('3D: flaps lever (notch 2) swings the flaps to 20 degrees; trim +1 moves the trim tab 2 degrees', Math.abs(s.flapDeg - 20) < 0.5 && s.tabDeg === 2, JSON.stringify({ f: s.flapDeg, t: s.tabDeg }));
+check('3D: gear up (lever up), cowl flaps follow lever 4', s.gear.nose === 0 && s.gear.left === 0 && s.cowl > 0.6, JSON.stringify({ g: s.gear, c: s.cowl }));
+const rpm = await page.evaluate(() => demo.plane.rpm);
+check('3D: propeller turns at the engine rpm (disc at speed)', Math.abs(s.propRpm - rpm) < 300 && s.propRpm > 500 && s.propDisc > 0.5, JSON.stringify({ prop: s.propRpm, rpm }));
+s = await page.evaluate(() => {
+  const c = document.getElementById('plane3d'), gl = c.getContext('webgl2') || c.getContext('webgl');
+  const out = []; const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4);
+  for (const [fx, fy] of [[0.5, 0.5], [0.4, 0.45], [0.6, 0.55], [0.45, 0.6], [0.55, 0.4], [0.35, 0.5], [0.65, 0.5]]) { gl.readPixels(Math.round(w * fx), Math.round(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); out.push([...px]); }
+  return out;
+});
+check('3D: the canvas really drew the airplane (bright, non-background pixels near the middle)', s.some((p) => p[0] + p[1] + p[2] > 300), JSON.stringify(s));
+s = await page.evaluate(() => ({ ann: document.getElementById('annunciators').textContent, words: document.getElementById('partsList').children.length }));
+check('annunciators the pretend airplane has on are listed under the 3D view; word list filled', /PARKING BRAKE|MASTER/.test(s.ann) || /no warning lights/.test(s.ann), JSON.stringify(s));
+await page.locator('#view3d').screenshot({ path: `${out}/demo-3d.png` });
 // handles as fitted on the test quadrant: blue, blue, red, red, none, go-around; changeable in "Handles fitted"
 await page.evaluate(() => { const m = demo.previewBus.quadrants[0]; m.setLever(5, 0.5); m.setLever(2, 0.5); });
 await wait(300);
@@ -281,13 +305,21 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   await page.goto(url(''));
   await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
   await wait(300);
-  s = await page.evaluate(() => Object.fromEntries(['preview', 'apDisplay', 'view3d'].map((id) => { const el = document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); return [id, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom), right: Math.round(r.right) }]; })));
+  s = await page.evaluate(() => Object.fromEntries(['preview', 'apDisplay', 'plane3d'].map((id) => { const el = document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); return [id, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom), right: Math.round(r.right) }]; })));
   const fits = (r) => !r || (r.y >= 0 && r.bottom <= h && r.right <= w && r.w > 200);
-  check(`${w}x${h}: picture and autopilot display fit on one screen`, fits(s.preview) && fits(s.apDisplay) && s.preview.w > 600, JSON.stringify(s));
+  check(`${w}x${h}: picture, autopilot display and 3D view fit on one screen`, fits(s.preview) && fits(s.apDisplay) && fits(s.plane3d) && s.preview.w > 600 && s.plane3d.w > 400 && s.plane3d.h > 300, JSON.stringify(s));
   await page.screenshot({ path: `${out}/demo-${w}x${h}.png` });
 }
 
-// ---- 7. narrow screen: nothing sticks out sideways
+// ---- 7. no WebGL (?flat=1): note and word list instead of the 3D view
+await page.goto(url('?flat=1'));
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+await wait(400);
+s = await page.evaluate(() => ({ v: demo.view3d, note: !document.querySelector('#view3d .nogl').hidden, flat: document.getElementById('view3d').classList.contains('flat'), words: [...document.querySelectorAll('#partsList li')].map((li) => li.textContent) }));
+check('no WebGL: note shown, 3D hidden, word list names flaps, trim tab, wheels', s.v === null && s.note && s.flat && s.words.some((t) => /^Flaps/.test(t)) && s.words.some((t) => /^Trim tab/.test(t)) && s.words.some((t) => /^Wheels/.test(t)), JSON.stringify(s).slice(0, 300));
+await page.screenshot({ path: `${out}/demo-flat.png` });
+
+// ---- 8. narrow screen: nothing sticks out sideways
 await page.setViewportSize({ width: 420, height: 900 });
 await page.goto(url(''));
 await page.waitForFunction(() => window.demo, null, { timeout: 30000 });

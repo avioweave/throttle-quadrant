@@ -7,14 +7,40 @@ header .src { margin-left: auto; font-size: 13px; }
 #connectBox[hidden] { display: none; }
 /* panel picture on the left, autopilot display (and the airplane) on the right, all on one laptop screen */
 .stage { display: flex; gap: 14px; align-items: flex-start; }
-.col-quadrant { flex: 0 1 auto; min-width: 0; }
+:root { --pic-h: min(calc(100vh - 150px), calc((100vw - 560px) * 640 / 900), 640px); }
+.col-quadrant { flex: 0 0 auto; width: calc(var(--pic-h) * 900 / 640 + 24px); min-width: 0; }
 .col-airplane { flex: 1 1 0; min-width: 300px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 4px; }
-canvas.pic { height: min(calc(100vh - 150px), calc((100vw - 380px) * 640 / 900)); max-height: 640px; width: auto; aspect-ratio: 900 / 640; max-width: 100%; }
+canvas.pic { height: var(--pic-h); width: calc(var(--pic-h) * 900 / 640); max-width: 100%; }
 #apDisplay { width: 100%; height: auto; }
+/* 3D view (from the AvioWeave Switch Panel demo) */
+.view3d { margin: 0; }
+.view3d .viewport { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid #30363d; }
+.view3d canvas { display: block; width: 100%; height: clamp(200px, calc(100vh - 310px), 560px); touch-action: auto; }
+.view3d .labels { position: absolute; inset: 0; pointer-events: none; }
+.view3d .labels svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.view3d .labels line { stroke: rgba(201,209,217,0.45); stroke-width: 1; }
+.view3d .labels circle { fill: rgba(201,209,217,0.7); }
+.view3d .labels .on { stroke: #ffd166; fill: #ffd166; }
+.view3d .tag { position: absolute; left: 0; top: 0; font-size: 11.5px; line-height: 1.2; padding: 1px 5px; border-radius: 4px; white-space: nowrap; background: rgba(13,17,23,0.78); color: #c9d1d9; border: 1px solid #30363d; }
+.view3d .tag.on { color: #ffd166; font-weight: 700; }
+.view3d .chips { position: absolute; left: 6px; top: 6px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+.view3d .chips span { font-size: 11.5px; padding: 1px 6px; border-radius: 4px; background: rgba(13,17,23,0.78); color: #8b949e; border: 1px solid #30363d; }
+.view3d .chips span.on { color: #7ee787; border-color: #2e6b3a; font-weight: 700; }
+.view3d .paint { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 13px; color: #8b949e; margin-top: 4px; }
+.view3d select { font: inherit; font-size: 13px; }
+.view3d .nogl { color: #ffd166; font-size: 13px; margin: 0; }
+.view3d.flat .viewport, .view3d.flat .paint { display: none; }
+.ann { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; min-height: 20px; font-size: 11px; color: #8b949e; align-items: center; }
+.ann span { font-weight: 700; padding: 1px 5px; border-radius: 3px; background: #ffb000; color: #111; }
+.ann span.warn { background: #ff4a2f; }
+.legend { font-size: 13px; color: #c9d1d9; padding-left: 18px; columns: 2 420px; }
+.legend b { color: #e6edf3; }
+@media (max-width: 700px) { .view3d .labels { display: none; } }
 @media (max-width: 900px) {
   .stage { flex-direction: column; }
-  .col-airplane { position: static; width: 100%; min-width: 0; }
+  .col-quadrant, .col-airplane { position: static; width: 100%; min-width: 0; }
   canvas.pic { width: 100%; height: auto; }
+  .view3d canvas { height: 62vw; }
 }
 h1 small, h3 small { color: #8b949e; font-weight: 400; }
 button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #3a4048; background: #21262d; color: #e6edf3; cursor: pointer; }
