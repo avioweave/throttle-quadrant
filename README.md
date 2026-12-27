@@ -17,8 +17,8 @@ Honeycomb; the name is used only to say which hardware this talks to.
 **Live demo:** https://lewismoten.github.io/avioweave-throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
 
 > Status: 0.2.0, early. Built from published documentation and first tested on a real quadrant (macOS + Chrome):
-> the chooser, every light, every switch, all six levers, the handle buttons and the autopilot knob work (see What
-> we learned on real hardware). The input side reads the device's own HID description, so it does not depend on
+> the chooser, every light, every switch, all six levers and their detents, the handle buttons and the autopilot knob
+> work (see What we learned on real hardware). The input side reads the device's own HID description, so it does not depend on
 > guessed bytes.
 
 ## What the quadrant is
@@ -149,7 +149,7 @@ lights only) is a different product and is not covered.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6, every fitted handle's button (slots 1-5), autopilot knob clicks. |
+| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6 and their detents, every fitted handle's button (slots 1-5), autopilot knob clicks. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
@@ -165,6 +165,7 @@ Model HC003042 (printed on the unit), macOS + Chrome, plugged in through a USB-C
 | Gear lights | work (green, red, off) |
 | Toggle switches 1-7 | all respond |
 | Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused) |
+| Lever detents | all six register: pulling each lever back past its notch turns its DETENT box yellow (`detent` events, buttons 24-28 and 33) |
 | Autopilot knob (DEC / INC) | clicks register in both directions. The knob is a relative encoder, so the demo shows only which way it turned: each click lights the DEC (↺) or INC (↻) half for a moment, changes the selected number and logs one line; the card's raw line counts the clicks of buttons 13 and 14 |
 | Handle buttons | every handle's button is detected (seen on a real quadrant). The go-around button works in slots 1-5: the same handle moved slot to slot reports #29, #9, #10, #11, #12 (table below). In slot 6 it reports nothing: that slot has no button contacts |
 
@@ -214,7 +215,8 @@ Quit any simulator and Honeycomb software first, so nothing else drives the ligh
 5. Move levers 1 to 6, one at a time, all the way. The same lever should move in the picture, reading 100% when
    pushed forward. If a different lever moves, open **Lever setup**, click **Teach** for that lever and move it;
    write down which axis it picked. If it reads 0% forward, tick **Flip**.
-6. Pull each lever back past its notch. Its DETENT box should turn yellow.
+6. Pull each lever back past its notch. Its DETENT box should turn yellow (seen on a real quadrant for all six levers:
+   buttons 24-28 and 33).
 7. Press every autopilot button; turn the selector through IAS, CRS, HDG, VS, ALT; turn the knob a few clicks each
    way (one log line per click?); roll the trim wheel both ways (forward should say nose down); push the flaps lever
    up and down; move the gear lever up and down.
