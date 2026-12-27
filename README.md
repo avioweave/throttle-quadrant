@@ -1,5 +1,7 @@
 # AvioWeave Throttle Quadrant
 
+![AvioWeave Throttle Quadrant: From browser to cockpit](docs/social-preview-640.jpg)
+
 AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based flight simulator peripherals. AvioWeave
 is a collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
@@ -15,8 +17,8 @@ Honeycomb; the name is used only to say which hardware this talks to.
 **Live demo:** https://lewismoten.github.io/avioweave-throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
 
 > Status: 0.2.0, early. Built from published documentation and first tested on a real quadrant (macOS + Chrome):
-> the chooser, every light, every switch and all six levers work (see What we learned on real hardware). The
-> autopilot knob is being fixed. The input side reads the device's own HID description, so it does not depend on
+> the chooser, every light, every switch, all six levers, the handle buttons and the autopilot knob work (see What
+> we learned on real hardware). The input side reads the device's own HID description, so it does not depend on
 > guessed bytes.
 
 ## What the quadrant is
@@ -147,7 +149,7 @@ lights only) is a different product and is not covered.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6, every fitted handle's button (slots 1-5). Knob being fixed. |
+| macOS + Chrome (through a USB-C hub) | Tested on model HC003042. Seen on a real quadrant: chooser and connect, all lights, all switches, levers 1-6, every fitted handle's button (slots 1-5), autopilot knob clicks. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
@@ -163,7 +165,7 @@ Model HC003042 (printed on the unit), macOS + Chrome, plugged in through a USB-C
 | Gear lights | work (green, red, off) |
 | Toggle switches 1-7 | all respond |
 | Levers 1-6 | all six report, **including 4 and 5** (an earlier demo wrongly called 4 and 5 unused) |
-| Autopilot knob (DEC / INC) | **being fixed**: the picture showed nothing when it turned. The demo now lights the DEC or INC half (with an arrow) for a moment, changes the selected number and logs one line per click, and the card's raw line counts the clicks of buttons 13 and 14 |
+| Autopilot knob (DEC / INC) | clicks register in both directions. The knob is a relative encoder, so the demo shows only which way it turned: each click lights the DEC (↺) or INC (↻) half for a moment, changes the selected number and logs one line; the card's raw line counts the clicks of buttons 13 and 14 |
 | Handle buttons | every handle's button is detected (seen on a real quadrant). The go-around button works in slots 1-5: the same handle moved slot to slot reports #29, #9, #10, #11, #12 (table below). In slot 6 it reports nothing: that slot has no button contacts |
 
 #### Lever handle slots
@@ -192,7 +194,7 @@ gray handles that lock together (the thrust levers) and the flap-shaped handle f
 the commercial handles has been tried yet. Which button a reverser trigger sends is not confirmed: RoystonS' notes
 say buttons 9-12 are the "reverser lever" on the commercial handles (the slot's button), and the triggers probably
 use the 3-contact slots 2-4, but neither is seen on a real quadrant. Fit one, pull its trigger and watch the
-**Other buttons** strip or the log for the number.
+**Handle buttons** row or the log for the number.
 
 The quadrant has no avionics switch, so the demo's avionics (autopilot lights and display) come on with switch 1,
 the BATTERY. Switch 7 stays a plain lamp test.
@@ -237,6 +239,12 @@ web server (static files, relative paths):
 python3 -m http.server 8000     # then open http://localhost:8000/
 ```
 
+The page fits one screen on a wide display (no page scrolling at 1440x760 or 1280x700). On the left is the picture
+of the quadrant, with the row of handle buttons under it and the **Handles fitted** line at the bottom. On the right,
+from top to bottom: the autopilot display, the 3D airplane with the warning lights it has on and a "why" line under
+it, the View menu, and a dock that scrolls inside itself (the readout, the log, "The airplane, part by part" and
+"How to try it").
+
 The page flies a tiny pretend single-engine airplane. Lever 1 is the throttle, lever 2 the propeller, lever 3 the
 mixture, lever 4 the cowl flaps, lever 5 the carb heat and lever 6 the cabin heat. Switch 1 is the BATTERY (no
 battery, no lights, like a real cockpit; the avionics come on with it, since the quadrant has no avionics switch),
@@ -248,7 +256,7 @@ lights, and each knob click lights the DEC (↺) or INC (↻) half of the pictur
 number the selector points at (the knob is a relative encoder, so the page shows only which way it turned, not where
 it points) (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, wrapping 359 → 000).
 
-Next to the picture is an **autopilot display**. The quadrant has the autopilot's controls (selector, knob, mode
+Above the 3D view is an **autopilot display**. The quadrant has the autopilot's controls (selector, knob, mode
 buttons whose own lights show the modes) but no digital display, so the page draws one, styled after the
 [AvioWeave Multi Panel](https://github.com/lewismoten/avioweave-multi-panel) demo's display: ALT, VS, HDG, CRS and
 IAS in red 7-segment digits, left to right in the order printed beside the selector (top to bottom), with the one
@@ -258,12 +266,12 @@ point the selector at it.
 The picture draws the levers with the handles fitted on the test quadrant (blue, blue, red, red, a handle with a
 go-around button, then an empty slot 6) and the marks printed beside the slots: DOWN / ARMED / UP, the flight-detent line
 and red detent-zone lines, a 45 to 0 degree scale, FLAP UP 0 2 5 10 15 25 30 40 FLAP DOWN, and 0 1 2 3 Full. The
-trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** below the readout to match your
+trim wheel shows a grey patch that rolls past once per turn. Open **Handles fitted** under the picture to match your
 own quadrant (blue, red, black, black with a go-around button, white, the commercial speedbrake, thrust lever with
 reverser trigger or flap lever, or none per lever; kept in the browser). An
 empty slot's lever still reports its axis.
 
-Beside it, a **3D airplane** (a retractable-gear single, seen in a hangar from behind the left wing; a View menu
+Under the autopilot display, a **3D airplane** (a retractable-gear single, seen in a hangar from behind the left wing; a View menu
 switches to the front; no labels over it) moves with the quadrant: the levers set the propeller speed (it blurs into a disc when the
 engine runs) and lever 4 opens the cowl flaps; the gear lever folds the wheels (the quadrant's gear lights go red
 while they move, green when down and locked, off when up); the flaps lever swings the flaps behind the wing
@@ -271,9 +279,9 @@ while they move, green when down and locked, off when up); the flaps lever swing
 elevator it trims); switch 4 ANTI ICE lights the wing boots and the pitot heat. The quadrant has no light switches,
 so the outside lights stay steady: nav lights, beacon and panel lights on whenever the battery is on (stopping the
 engine doesn't turn them off), strobes, taxi and landing lights off.
-Under the view, the warning lights the pretend airplane has on are listed (the same ones the quadrant shows), and a
-word list further down names every part's state. Without WebGL (or with `?flat=1`) the page shows a note and the
-word list instead.
+Under the view, the warning lights the pretend airplane has on are listed (the same ones the quadrant shows), with a
+plain-words line saying why. "The airplane, part by part" in the dock is a word list naming every part's state.
+Without WebGL (or with `?flat=1`) the page shows a note and the word list instead.
 
 The airplane model, its paint schemes and the hangar scene come from the
 [AvioWeave Switch Panel](https://github.com/lewismoten/avioweave-switch-panel) demo (MIT, same author):
@@ -283,9 +291,10 @@ the view, and it keeps one look: the switch panel's default paint (white with re
 `demo/vendor/three.module.min.js`, release r170, with its license in `demo/vendor/three-LICENSE`). The demo needs no
 build step; the library in `src/` still has no dependencies.
 
-Under each picture, **Other buttons** lists the lever handle buttons (and any button number the tables don't list
-once it is pressed); each one lights while held and logs `#N pressed` / `#N released`. A handle with no button,
-or an empty handle slot, reports nothing. Each chip is named by slot (`lever 1 handle button #29` … `lever 5 handle button #12`). Pressing
+Under each picture, a compact **Handle buttons** row lists the lever handle buttons (`L1 #29` … `L5 #12 GA`; the
+full name, such as `lever 1 handle button #29`, is in the tooltip and the log). Buttons #30 and #48 and any number
+the tables don't list get a chip only once pressed. Each chip lights while held and logs `#N pressed` /
+`#N released`. A handle with no button, or an empty handle slot, reports nothing. Pressing
 the go-around button gives full power and flaps 1 for five seconds with a GO AROUND banner. By default the
 go-around button is the one of the slot where **Handles fitted** puts the go-around handle (slot 5 = #12 on the test
 quadrant); with it in slot 6 the page notes that slot 6 has no button contacts. To pick a number yourself, open
@@ -414,7 +423,8 @@ whether it lists this quadrant has not been checked on real hardware.
 ### macOS
 
 Nothing should need installing: the quadrant is a standard HID device, which WebHID reads through macOS's own HID
-driver. Quit simulators and other programs that set its lights first. (Not yet confirmed on real hardware.)
+driver. Quit simulators and other programs that set its lights first. (On the first real test, Chrome listed and
+opened the quadrant with nothing installed.)
 
 ### Windows
 
@@ -523,7 +533,6 @@ feature report 0 (padding with zeros), and at least 4.
 - Whether the quadrant sends a report as soon as it is opened (if not, switch, gear and selector positions show
   "?" until each is touched once).
 - What buttons 30 and 48 are, and what the third contact in slots 2-4 carries.
-- Whether the knob's clicks arrive as buttons 13 and 14 (the demo's raw line now counts them).
 - That the Gamepad API path sees the quadrant under the id `… (Vendor: 294b Product: 1901)` in Chrome.
 
 ### Sources
