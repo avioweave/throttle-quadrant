@@ -1,15 +1,23 @@
-// livery.js - the paint ("livery") contract shared with the sport plane in a sister project, so both airplanes can
-// wear the same skins. Pure data and math: no three.js, no DOM (drawPaint draws onto a 2D context you hand it).
+// livery.js - Needle's paint ("livery"): which colors go where, the five paint patterns, the six ready-made color
+// sets, the registration (tail number) rule and color parsing. Pure data and math: no three.js and no page access
+// (drawPaint draws onto a 2D canvas context you hand it; parseColor only asks the page for CSS color names).
 //
 //   livery  = { registration, pattern, colors }
-//   colors  = { base, primary, accent }      0xRRGGBB numbers
+//   colors  = { base, primary, accent }      0xRRGGBB numbers or CSS colors ('#9c0d12', 'rgb(...)', 'navy')
+//             base = the main body color, primary = the main stripe, wingtips, elevator and rudder,
+//             accent = the thin second stripe ("trim" in paint talk)
 //   pattern = 'stripes' | 'swoosh' | 'two-tone' | 'ribbon' | 'chevron'
-//   registration: a made-up 5-character mark, default NAVIO (a nod to the AvioWeave family). It can't be a real US
-//   registration: a US mark needs a digit 1-9 right after the N.
+//   registration: up to 6 letters and digits that start with N and do NOT have a digit 1-9 second, e.g. NAVIO
+//             (the default, a nod to the AvioWeave family). A real United States registration is N followed by a
+//             digit 1-9, so a mark like NAVIO or N0WRN can never belong to a real airplane. Anything else falls back
+//             to the default: other countries' marks could be real.
 //
 // Fuselage paint is ONE side-view texture, 1024 x 256: u = 0 just behind the spinner to 1 at the tail end (along the
 // length), v = 0 at the keel to 1 at the top of the LOCAL cross-section at that length station. Canvas x = u * 1024,
 // canvas y = (1 - v) * 256 (the top of the canvas is the top of the body; the nose is on the left).
+//
+// The contract (patterns, palettes, texture layout) is shared with a different airplane model in a sister project,
+// so both can wear the same skins.
 
 export const LIVERY_PATTERNS = ['stripes', 'swoosh', 'two-tone', 'ribbon', 'chevron'];
 export const LIVERY_PALETTES = [
@@ -25,15 +33,56 @@ export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'st
 export const PAINT_W = 1024, PAINT_H = 256;
 const FALLBACK_MARKS = 0x1d2a58;
 
-/** Fill in anything missing or unknown with the default (stripes, red and navy, NAVIO). */
-export function normLivery({ registration, pattern, colors } = {}) {
-  const c = { ...DEFAULT_LIVERY.colors, ...(colors || {}) };
-  delete c.name;
-  const reg = typeof registration === 'string' && /^[A-Z0-9]{1,6}$/i.test(registration) ? registration.toUpperCase() : DEFAULT_REGISTRATION;
-  return { registration: reg, pattern: LIVERY_PATTERNS.includes(pattern) ? pattern : DEFAULT_LIVERY.pattern, colors: { base: c.base, primary: c.primary, accent: c.accent } };
+// ------------------------------------------------------------------ registration
+/** Upper case, letters and digits only, at most 6 characters. */
+export const cleanRegistration = (text) => String(text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+/** True for a mark that can't be a real US registration: N, then a character that is not 1-9, 2-6 characters. */
+export const isMadeUpRegistration = (text) => typeof text === 'string' && /^N[A-Z0][A-Z0-9]{0,4}$/.test(text);
+/** The registration to paint: the cleaned text when it follows the rule above, otherwise the default. */
+export function normRegistration(text) {
+  const c = cleanRegistration(text);
+  return isMadeUpRegistration(c) ? c : DEFAULT_REGISTRATION;
 }
 
-/** Relative brightness 0..1 of a 0xRRGGBB color (Rec. 709 weights, as the sister project uses). */
+// ------------------------------------------------------------------ colors
+let probe = null;
+/**
+ * A color as a 0xRRGGBB number. Takes numbers (0x9c0d12), '#9c0d12', '#c12', '0x9c0d12', '9c0d12', 'rgb(156 13 18)'
+ * or 'rgb(156, 13, 18)', and in a browser any CSS color name ('navy'). Returns `fallback` for anything else.
+ */
+export function parseColor(c, fallback = null) {
+  if (typeof c === 'number') return Number.isInteger(c) && c >= 0 && c <= 0xffffff ? c : fallback;
+  if (typeof c !== 'string') return fallback;
+  const s = c.trim().toLowerCase();
+  let m;
+  if ((m = /^(?:#|0x)?([0-9a-f]{6})$/.exec(s))) return parseInt(m[1], 16);
+  if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s))) return parseInt(m[1] + m[1] + m[2] + m[2] + m[3] + m[3], 16);
+  if ((m = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/][^)]*)?\)$/.exec(s))) {
+    const [r, g, b] = [m[1], m[2], m[3]].map(Number);
+    return r > 255 || g > 255 || b > 255 ? fallback : (r << 16) | (g << 8) | b;
+  }
+  if (/^[a-z]+$/.test(s) && typeof document !== 'undefined') {   // CSS names: let the browser look it up
+    probe ||= document.createElement('canvas').getContext('2d');
+    if (!probe) return fallback;
+    probe.fillStyle = '#010203'; probe.fillStyle = s;
+    const out = probe.fillStyle;
+    if (out === '#010203' && s !== 'transparent') return fallback;   // unknown name: the probe color stayed
+    return parseColor(out, fallback);
+  }
+  return fallback;
+}
+
+/** Fill in anything missing or unknown with the default (stripes, red and navy, NAVIO). */
+export function normLivery({ registration, pattern, colors } = {}) {
+  const d = DEFAULT_LIVERY.colors, c = colors || {};
+  return {
+    registration: normRegistration(registration),
+    pattern: LIVERY_PATTERNS.includes(pattern) ? pattern : DEFAULT_LIVERY.pattern,
+    colors: { base: parseColor(c.base, d.base), primary: parseColor(c.primary, d.primary), accent: parseColor(c.accent, d.accent) },
+  };
+}
+
+/** Relative brightness 0..1 of a 0xRRGGBB color (Rec. 709 weights). */
 export const luminance = (h) => (0.2126 * ((h >> 16) & 255) + 0.7152 * ((h >> 8) & 255) + 0.0722 * (h & 255)) / 255;
 
 /** Registration color: the darkest livery color that contrasts with the base (luminance difference > 0.45). */

@@ -1,0 +1,42 @@
+{
+  "name": "@lewismoten/avioweave-hangar",
+  "version": "0.1.0",
+  "description": "AvioWeave Hangar: AvioWeave's own 3D vehicle models for three.js, starting with Needle, a generic low-wing trainer with retractable gear, in three levels of detail. Part of the AvioWeave family.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node test/browser-demo.mjs"
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "keywords": [
+    "avioweave",
+    "three",
+    "threejs",
+    "3d-model",
+    "airplane",
+    "level-of-detail",
+    "flight-simulator"
+  ],
+  "author": "Lewis Moten",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lewismoten/avioweave-hangar.git"
+  },
+  "homepage": "https://lewismoten.github.io/avioweave-hangar/",
+  "bugs": {
+    "url": "https://github.com/lewismoten/avioweave-hangar/issues"
+  }
+}

@@ -1,13 +1,13 @@
-// scene.js - the demo's 3D quarter view: the retractable plane (plane.js, copied unchanged from the AvioWeave Switch
-// Panel demo, MIT, same author) on jacks in a hangar, seen from the front left and a little above, driven by the
-// throttle quadrant's pretend airplane (airplane.js via parts.js), with flaps and a trim tab added (surfaces.js). No
+// scene3d.js - the demo's 3D quarter view: the retractable plane (Needle, from the AvioWeave Hangar package, vendored
+// in demo/vendor/avioweave-hangar/ by `npm run sync-hangar`) on jacks in a hangar, seen from the front left and a
+// little above, driven by the throttle quadrant's pretend airplane (airplane.js via parts.js), flaps and trim tab
+// included (the package has them; the tab is painted orange here so it is easy to spot). No
 // text is drawn over the view: the word list under it names every part. One fixed paint (the switch panel's default:
 // white with red and navy stripes) in a dim hangar. Adapted from the switch panel demo's scene.js.
 // Returns null when the browser has no WebGL (main.js then shows the word list only).
 import * as THREE from 'three';
-import { buildRetractablePlane, LIVERY_PALETTES } from './plane.js';
-import { addSurfaces } from './surfaces.js';
-import { sceneState } from '../parts.js';
+import { buildRetractablePlane, LIVERY_PALETTES } from './vendor/avioweave-hangar/src/index.js';
+import { sceneState } from './parts.js';
 
 export function webglAvailable() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -28,9 +28,12 @@ export function createView3d(figure, { livery = {} } = {}) {
   const fill = new THREE.DirectionalLight(0xe6eefc, 0.5); fill.position.set(-5, 1.2, -7);
   scene.add(hemi, sun, fill);
 
-  const plane = buildRetractablePlane(livery);
+  // the most detailed level, always; the orange trim tab as before
+  const plane = buildRetractablePlane({ ...livery, level: 'high', trimTabColor: 0xff9f1c });
   scene.add(plane.group);
-  const surfaces = addSurfaces(plane);
+  // the pretend airplane counts flap notches (0..3 = 0, 10, 20, 30 degrees) and trim clicks (2 degrees of tab each,
+  // up to 20); the model takes flaps 0..1 (1 = 30 degrees) and trim -1..1 (1 = 20 degrees of tab)
+  const FLAP_NOTCHES = 3, TAB_DEG_PER_CLICK = 2, TAB_MAX_DEG = 20;
 
   // hangar floor: a big disc, lighter under the airplane, with faint rings, so the wheels stand out and the light
   // beams have something to land on
@@ -112,8 +115,7 @@ export function createView3d(figure, { livery = {} } = {}) {
   let airplane = null, last = performance.now(), raf = 0;
   function apply(a, dt) {
     const S = sceneState(a), L = S.lights, day = mode === 'day';
-    plane.update({ ...S, cabinBright: day ? 2.2 : 1 }, dt);
-    surfaces.update(S, dt);
+    plane.update({ ...S, flaps: (S.flaps || 0) / FLAP_NOTCHES, trim: (S.trim || 0) * TAB_DEG_PER_CLICK / TAB_MAX_DEG, cabinBright: day ? 2.2 : 1 }, dt);
     aim(landingSpot); aim(taxiSpot); place(taxiPool); place(landingPool);
     const taxi = plane.view.lights.taxiShining;
     landingSpot.intensity = L.landing ? (day ? 120 : 80) : 0;
@@ -126,12 +128,12 @@ export function createView3d(figure, { livery = {} } = {}) {
     camera.updateMatrixWorld();
     if (airplane) apply(airplane, dt);
     renderer.render(scene, camera);
-    Object.assign(api.state, { gear: { ...plane.view.gear }, doors: { ...plane.view.doors }, propRpm: plane.view.rpm, propAngle: plane.view.propAngle, propDisc: plane.view.propDisc, lights: { ...plane.view.lights }, cabin: { ...plane.view.cabin }, pitotHeat: plane.view.pitotHeat, deIce: plane.view.deIce, cowl: plane.view.cowl, cowlFlap: plane.view.cowlFlap, cowlDeg: plane.view.cowlDeg, flapDeg: surfaces.view.flapDeg, tabDeg: surfaces.view.tabDeg, livery: plane.view.livery, frames: api.state.frames + 1 });
+    Object.assign(api.state, { gear: { ...plane.view.gear }, doors: { ...plane.view.doors }, propRpm: plane.view.rpm, propAngle: plane.view.propAngle, propDisc: plane.view.propDisc, lights: { ...plane.view.lights }, cabin: { ...plane.view.cabin }, pitotHeat: plane.view.pitotHeat, deIce: plane.view.deIce, cowl: plane.view.cowl, cowlFlap: plane.view.cowlFlap, cowlDeg: plane.view.cowlDeg, flapDeg: plane.view.flapDeg, tabDeg: plane.view.tabDeg, livery: plane.view.livery, frames: api.state.frames + 1 });
   }
   function loop() { render(); raf = requestAnimationFrame(loop); }
 
   const api = {
-    plane, surfaces, scene, camera, renderer, canvas, pools: { taxi: taxiPool, landing: landingPool }, spots: { taxi: taxiSpot, landing: landingSpot },
+    plane, scene, camera, renderer, canvas, pools: { taxi: taxiPool, landing: landingPool }, spots: { taxi: taxiSpot, landing: landingSpot },
     state: { frames: 0, mode, view: 'rear' },
     sync(a) { airplane = a; },
     /** Draw one frame now (tests); dt = seconds to advance the propeller etc. */

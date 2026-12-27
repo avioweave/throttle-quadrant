@@ -300,10 +300,14 @@ Under the view, the warning lights the pretend airplane has on are listed (the s
 plain-words line saying why. "The airplane, part by part" in the dock is a word list naming every part's state.
 Without WebGL (or with `?flat=1`) the page shows a note and the word list instead.
 
-The airplane model, its paint schemes and the hangar scene come from the
-[AvioWeave Switch Panel](https://github.com/lewismoten/avioweave-switch-panel) demo (MIT, same author):
-`demo/plane3d/plane.js` and `livery.js` are copied unchanged (from its commit cb271be, with the wheels stowing fully
-inside the wing), `scene.js` is adapted, and `surfaces.js` adds the flaps and the trim tab. No text is drawn over
+The airplane is Needle (working name) from the [AvioWeave Hangar](https://github.com/lewismoten/avioweave-hangar)
+package (MIT, same author), AvioWeave's own 3D models; its flaps and trim tab are part of the model (the tab painted
+orange here). This demo shows its most detailed level. The package is a development dependency
+(`github:lewismoten/avioweave-hangar#v0.1.0`); because the demo has no build step, `npm run sync-hangar` copies the
+installed package into `demo/vendor/avioweave-hangar/` (with a `VERSION.md`), and `test/hangar-sync.test.mjs` fails
+if that copy differs from the installed package, so the AvioWeave demos stay in step. To update: bump the tag in
+`package.json`, `npm install`, `npm run sync-hangar`, commit. The hangar scene (`demo/scene3d.js`) is adapted from
+the [AvioWeave Switch Panel](https://github.com/lewismoten/avioweave-switch-panel) demo. No text is drawn over
 the view, and it keeps one look: the switch panel's default paint (white with red and navy stripes) in a dim hangar. The 3D view uses [three.js](https://threejs.org/) (MIT license, copied unchanged into
 `demo/vendor/three.module.min.js`, release r170, with its license in `demo/vendor/three-LICENSE`). The demo needs no
 build step; the library in `src/` still has no dependencies.

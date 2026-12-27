@@ -13,7 +13,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "sync-hangar": "node scripts/sync-hangar.mjs"
   },
   "keywords": [
     "avioweave",
@@ -32,5 +33,8 @@
   "homepage": "https://lewismoten.github.io/avioweave-throttle-quadrant/",
   "bugs": {
     "url": "https://github.com/lewismoten/avioweave-throttle-quadrant/issues"
+  },
+  "devDependencies": {
+    "@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.1.0"
   }
 }

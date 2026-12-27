@@ -1,0 +1,147 @@
+// low.js - Needle at the low level of detail: a few hundred triangles for far away. The same outline as the other
+// levels (it uses the same section, wing and tail numbers with very few points), the fuselage keeps the paint
+// texture, every other part has its color baked into the mesh (vertex colors), and the parts that never move are
+// one mesh. Still moving: gear, propeller, flaps, ailerons, elevator, rudder, trim tab is left out (too small).
+// Lights are glow sprites only. No cabin, cowl flaps, doors, pitot tube, de-ice glow or registration marks: at this
+// distance they would be a pixel or two.
+import * as THREE from 'three';
+import {
+  lerp, Z0, Z1, bodyPoint, paintUV, canopyEdge, glassY, CABIN, DIHEDRAL, WING, wingChord, wingLE, wingY, wingSurfaceY,
+  wingHingePoint, GAP, FLAP, AILERON, STAB, ELEV, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft, surfacePatch,
+  makeHinge, section,
+} from './shape.js';
+import { propDiscTexture, glowSprite } from './textures.js';
+import { mergeGeometries } from './lod.js';
+import { LIMITS } from './state.js';
+
+const DEG = Math.PI / 180;
+const FIXED = { glass: 0x24303b, metal: 0xc9ced5, tire: 0x3c4046, blade: 0x23262a, dark: 0x2a2e33 };
+
+export function buildLow() {
+  const group = new THREE.Group(); group.name = 'needle-low';
+  const anchors = {}, LAMP = {};
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05 });
+  const colored = [];   // { geometry, keys } for recoloring when the livery changes
+  // give a geometry a color key ('base', 'primary', 'fin', 'spinner' or one of FIXED) and drop its uv
+  const key = (g, k) => { g.deleteAttribute('uv'); g.userData.keys = new Array(g.attributes.position.count).fill(k); return g; };
+  const paintable = (g) => {
+    const keys = g.userData.keys;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(keys.length * 3), 3));
+    colored.push({ geometry: g, keys });
+    return g;
+  };
+  const combine = (geos) => { const g = mergeGeometries(geos); g.userData.keys = geos.flatMap((x) => x.userData.keys); g.computeVertexNormals(); return paintable(g); };
+  const piece = (g, k, name, parent = group) => { const m = new THREE.Mesh(paintable(key(g, k)), mat); m.name = name; parent.add(m); return m; };
+
+  // ---- fuselage: 8 sides, 7 stations, keeps the paint texture
+  const rings = Array.from({ length: 7 }, (_, i) => lerp(Z0, Z1, i / 6)).map((z) => Array.from({ length: 8 }, (_, j) => bodyPoint(z, (j / 8) * Math.PI * 2 + Math.PI / 8)));
+  const fuse = new THREE.Mesh(loft(rings, { capStart: true, capEnd: true, uv: paintUV }), skin); fuse.name = 'fuselage'; group.add(fuse);
+
+  // ---- still parts, one mesh: canopy, fixed wings, wingtips, stabilizer, fin, spinner
+  const still = [];
+  still.push(key(surfacePatch((u, v) => { const e = canopyEdge(u * Math.PI * 2), x = e.x * v; return new THREE.Vector3(x, glassY(x, e.z) + 0.01, e.z); }, 8, 2, new THREE.Vector3(0, 1.2, CABIN.zc)), 'glass'));
+  for (const side of [-1, 1]) {
+    still.push(key(loft(wingRings(side, WING.root, WING.tipStart, 1, { to: FLAP.x - GAP / 2, n: 3 }), { capStart: true, capEnd: true }), 'base'));
+    still.push(key(loft(wingRings(side, WING.tipStart, WING.span, 1, { tipRound: true, n: 3 }), { capStart: true, capEnd: true }), 'primary'));
+    still.push(key(tailLoft({ place: stabPlace(side), s1: STAB.span, chord: STAB.chord, le: STAB.le, t: STAB.t, steps: 1, n: 3 }), 'base'));
+  }
+  still.push(key(tailLoft({ place: finPlace, s1: FIN.span, chord: FIN.chord, le: FIN.le, t: FIN.t, steps: 1, n: 3 }), 'fin'));
+  const spin = new THREE.ConeGeometry(0.25, 0.46, 8); spin.rotateX(-Math.PI / 2); spin.translate(0, 1.25, -3.92 - 0.23);
+  still.push(key(spin, 'spinner'));
+  const stillMesh = new THREE.Mesh(combine(still), mat); stillMesh.name = 'still-parts'; group.add(stillMesh);
+  still.forEach((g) => g.dispose());
+
+  // ---- moving surfaces (same hinge lines as the other levels)
+  const parts = { flaps: {}, ailerons: {}, elevators: {} };
+  for (const side of [-1, 1]) {
+    const k = side < 0 ? 'left' : 'right';
+    const surface = (S, name, want, color) => {
+      const x0 = S.x + GAP / 2, s0 = S.s0 + 0.01, s1 = S.s1 - 0.01;
+      const h = makeHinge(group, wingHingePoint(side, s0, x0), wingHingePoint(side, s1, x0), wingHingePoint(side, (s0 + s1) / 2, 1), want, `${name}-${k}-hinge`);
+      h.add(piece(loft(wingRings(side, s0, s1, 1, { from: x0, n: 2 }), { capStart: true, capEnd: true }), color, `${name}-${k}`, h.group));
+      return h;
+    };
+    parts.flaps[k] = surface(FLAP, 'flap', new THREE.Vector3(0, -1, 0), 'base');
+    parts.ailerons[k] = surface(AILERON, 'aileron', new THREE.Vector3(0, 1, 0), 'primary');
+    const place = stabPlace(side), a = place(0, ELEV.le(0), 0), b = place(STAB.span, ELEV.le(STAB.span), 0);
+    const h = makeHinge(group, a, b, place(0.8, ELEV.le(0.8) + ELEV.chord(0.8), 0), new THREE.Vector3(0, 1, 0), `elevator-${k}-hinge`);
+    h.add(piece(tailLoft({ place, s1: STAB.span, chord: ELEV.chord, le: ELEV.le, t: ELEV.t, steps: 1, n: 3 }), 'primary', 'elevator', h.group));
+    parts.elevators[k] = h;
+  }
+  const ra = finPlace(0, RUDDER.le(0), 0), rb = finPlace(FIN.span, RUDDER.le(FIN.span), 0);
+  const rudder = makeHinge(group, ra, rb, finPlace(0.5, RUDDER.le(0.5) + RUDDER.chord(0.5), 0), new THREE.Vector3(1, 0, 0), 'rudder-hinge');
+  rudder.add(piece(tailLoft({ place: finPlace, s1: FIN.span, chord: RUDDER.chord, le: RUDDER.le, t: RUDDER.t, steps: 1, n: 3 }), 'primary', 'rudder', rudder.group));
+
+  // ---- gear: a box leg and a short 8-sided wheel per leg (same pivots and lengths as the other levels)
+  const MAIN_S = 1.85, MAIN_LEG = 0.74, MAIN_X = 0.38, WHEEL_R = 0.21, NOSE_R = 0.17, NOSE_Z = -3.05;
+  const legGeo = (len, wheelR, wheelX, w) => {
+    const leg = key(new THREE.BoxGeometry(0.06, len, 0.06), 'metal'); leg.translate(0, -len / 2, 0);
+    const wh = key(new THREE.CylinderGeometry(wheelR, wheelR, w, 8), 'tire'); wh.rotateZ(Math.PI / 2); wh.translate(wheelX, -len, 0);
+    const g = combine([leg, wh]); leg.dispose(); wh.dispose(); return g;
+  };
+  const mains = {};
+  for (const side of [-1, 1]) {
+    const k = side < 0 ? 'left' : 'right', pivot = new THREE.Group();
+    pivot.position.set(side * MAIN_S, wingSurfaceY(MAIN_S, MAIN_X, false) + 0.035, wingLE(MAIN_S) + MAIN_X * wingChord(MAIN_S));
+    const m = new THREE.Mesh(legGeo(MAIN_LEG, WHEEL_R, -side * 0.055, 0.12), mat); m.name = `gear-${k}`; pivot.add(m);
+    group.add(pivot); mains[k] = pivot;
+  }
+  const groundY = mains.left.position.y - MAIN_LEG - WHEEL_R;
+  const nosePivot = new THREE.Group(); nosePivot.position.set(0, 0.98, NOSE_Z); group.add(nosePivot);
+  const noseLeg = nosePivot.position.y - groundY - NOSE_R;
+  { const m = new THREE.Mesh(legGeo(noseLeg, NOSE_R, 0, 0.1), mat); m.name = 'gear-nose'; nosePivot.add(m); }
+
+  // ---- propeller: two flat blades, and the blur disc when it turns fast
+  const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.set(0, 1.25, -3.92); group.add(prop);
+  const blades = new THREE.Group(); prop.add(blades);
+  { const b = key(new THREE.BoxGeometry(0.13, 1.9, 0.03), 'blade'); blades.add(new THREE.Mesh(paintable(b), mat)).name = 'blades'; }
+  const discMat = new THREE.MeshBasicMaterial({ map: propDiscTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.97, 12), discMat); disc.position.z = -0.02; disc.visible = false; prop.add(disc);
+
+  // ---- lights: glow sprites only (a little bigger, so they still show from far away)
+  const lamp = (name, pos, color, size, parent = group) => {
+    const glow = glowSprite(color, size * 1.4); glow.position.copy(pos); parent.add(glow);
+    LAMP[name] = { glow, color };
+  };
+  const tipZ = (k) => wingLE(WING.span) + k * wingChord(WING.span);
+  lamp('navLeft', new THREE.Vector3(-WING.span - 0.01, wingY(WING.span), tipZ(0.22)), 0xff2a1f, 0.9);
+  lamp('navRight', new THREE.Vector3(WING.span + 0.01, wingY(WING.span), tipZ(0.22)), 0x22ff55, 0.9);
+  lamp('strobeLeft', new THREE.Vector3(-WING.span - 0.01, wingY(WING.span) + 0.02, tipZ(0.5)), 0xffffff, 1.6);
+  lamp('strobeRight', new THREE.Vector3(WING.span + 0.01, wingY(WING.span) + 0.02, tipZ(0.5)), 0xffffff, 1.6);
+  lamp('tail', new THREE.Vector3(0, 1.48, 3.93).sub(ra), 0xffffff, 0.8, rudder.group);
+  lamp('strobeTail', new THREE.Vector3(0, 1.62, 3.98).sub(ra), 0xffffff, 1.4, rudder.group);
+  lamp('beacon', new THREE.Vector3(0, 2.5, 3.3), 0xff1a1a, 1.4);
+  lamp('landing', new THREE.Vector3(-2.5, wingSurfaceY(2.5, 0.01, true) - 0.04, wingLE(2.5) - 0.015), 0xfff6d8, 1.2);
+  lamp('taxi', new THREE.Vector3(0, -noseLeg * 0.42, -0.07), 0xffe8bc, 0.6, nosePivot);
+
+  function setLivery(livery, { paint, pc }) {
+    skin.map = paint; skin.needsUpdate = true;
+    const hex = { base: livery.colors.base, primary: pc.wingtips, fin: pc.fin, spinner: pc.spinner ?? 0xd4d8dc, ...FIXED };
+    const lin = Object.fromEntries(Object.entries(hex).map(([k, h]) => [k, new THREE.Color(h)]));
+    for (const { geometry, keys } of colored) {
+      const c = geometry.attributes.color;
+      keys.forEach((k, i) => { const col = lin[k] || lin.dark; c.setXYZ(i, col.r, col.g, col.b); });
+      c.needsUpdate = true;
+    }
+  }
+
+  function pose(p) {
+    for (const side of ['left', 'right']) {
+      const sgn = side === 'left' ? -1 : 1;
+      mains[side].rotation.z = -sgn * (1 - p.legs[side]) * (Math.PI / 2 - Math.atan(DIHEDRAL));
+    }
+    nosePivot.rotation.x = -(1 - p.legs.nose) * Math.PI / 2;
+    blades.rotation.z = -p.bladeAngle;
+    blades.visible = p.blur < 0.95;
+    disc.visible = p.blur > 0.01; discMat.opacity = 0.9 * p.blur;
+    const m = p.motion;
+    parts.ailerons.right.set(m.aileron * LIMITS.aileronDeg * DEG); parts.ailerons.left.set(-m.aileron * LIMITS.aileronDeg * DEG);
+    parts.elevators.right.set(m.elevator * LIMITS.elevatorDeg * DEG); parts.elevators.left.set(m.elevator * LIMITS.elevatorDeg * DEG);
+    rudder.set(m.rudder * LIMITS.rudderDeg * DEG);
+    parts.flaps.right.set(m.flaps * LIMITS.flapDeg * DEG); parts.flaps.left.set(m.flaps * LIMITS.flapDeg * DEG);
+    for (const [name, on] of Object.entries(p.lit)) if (LAMP[name]) LAMP[name].glow.visible = !!on;
+  }
+
+  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, parts: { ...parts, rudder } };
+}
