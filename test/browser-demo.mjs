@@ -9,6 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const base = process.argv[2] || 'http://127.0.0.1:8765/';
 const out = process.argv[3] || '.';
+const url = (query) => base.replace(/\/?$/, '/') + query;
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
 
@@ -50,15 +51,16 @@ async function pixel(selector, kind, name, dx = 0, dy = 0) {
     return [...document.querySelector(selector).getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data];
   }, [selector, kind, name, dx, dy]);
 }
+const bright = (px) => px[0] > 180 && px[1] > 180 && px[2] > 180;
 const wait = (ms = 250) => page.waitForTimeout(ms);
 
 // ---- 1. no quadrant: the pretend preview quadrant flies the pretend airplane
-await page.goto(base);
+await page.goto(url(''));
 await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
 const ui = await page.evaluate(() => ({ connect: !document.getElementById('connectBox').hidden, preview: !document.getElementById('previewBox').hidden }));
 check('preview quadrant visible without hardware', ui.preview);
 check('Connect shown (Chromium has WebHID on localhost)', ui.connect);
-let s = await page.evaluate(() => ({ lights: demo.preview.shown, mock: demo.previewBus.quadrants[0].lights }));
+let s = await page.evaluate(() => ({ lights: demo.preview.shown }));
 check('battery off: every light dark', s.lights && Object.values(s.lights).every((v) => !v), JSON.stringify(s.lights));
 await click('#preview', 'switch', 1);                      // BATTERY up
 await wait(400);
@@ -68,8 +70,8 @@ check('engine off: LOW OIL PRESSURE, LOW VOLTS, VACUUM, LOW FUEL PRESSURE, MASTE
   ['LOW_OIL_PRESSURE', 'LOW_VOLTS', 'VACUUM', 'LOW_FUEL_PRESSURE', 'MASTER_CAUTION', 'PARKING_BRAKE'].every((n) => s.lights[n]) && !s.lights.DOOR, JSON.stringify(s.lights));
 check('gear down: three green gear lights', s.lights.GEAR_LEFT_GREEN && s.lights.GEAR_NOSE_GREEN && s.lights.GEAR_RIGHT_GREEN);
 check('page mirror = the bytes the pretend quadrant received', JSON.stringify(s.lights) === JSON.stringify(s.mock));
-let px = { volts: await pixel('#preview', 'annunciator', 'LOW_VOLTS', -50, -16), door: await pixel('#preview', 'annunciator', 'DOOR', -50, -16), gear: await pixel('#preview', 'gearLight', 'NOSE') };
-check('picture: LOW VOLTS drawn amber, DOOR dark, nose gear green', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150, JSON.stringify(px));
+let px = { volts: await pixel('#preview', 'annunciator', 'LOW_VOLTS', -30, -14), door: await pixel('#preview', 'annunciator', 'DOOR', -30, -14), gear: await pixel('#preview', 'gearLight', 'NOSE'), sw: await pixel('#preview', 'switchKnob', [1, 'up']) };
+check('picture: LOW VOLTS amber, DOOR dark, nose gear green, switch 1 drawn up', px.volts[0] > 200 && px.volts[1] > 120 && px.door[0] < 80 && px.gear[1] > 200 && px.gear[0] < 150 && bright(px.sw), JSON.stringify(px));
 await click('#preview', 'switch', 3);                      // STARTER up
 await page.waitForFunction(() => demo.plane.engine, null, { timeout: 5000 }).catch(() => {});
 await click('#preview', 'switch', 3);                      // STARTER down
@@ -107,9 +109,10 @@ check('flaps lever down twice = notch 2 and springs back to center; trim +1', s.
 check('lever 1 past its detent: reverse, lever at 0', s.reverse === true && s.lever === 0, JSON.stringify(s));
 await page.locator('#preview').scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${out}/demo-preview.png`, fullPage: true });
+await page.locator('#preview').screenshot({ path: `${out}/demo-picture.png` });
 
 // ---- 2. ?mock=1: a pretend quadrant through Connect, with lever setup and light test
-await page.goto(base + '?mock=1');
+await page.goto(url('?mock=1'));
 await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
 await page.click('#connect');
 await page.waitForFunction(() => document.querySelectorAll('#quadrantList .card').length === 1, null, { timeout: 10000 });
@@ -135,12 +138,45 @@ s = await page.evaluate(() => demo.bus.quadrants[0].lights);
 check('Light test turns every light on (gear lights green, not red)', s && Object.entries(s).every(([k, v]) => v === !/^GEAR_.*_RED$/.test(k)), JSON.stringify(s));
 await page.screenshot({ path: `${out}/demo-mock.png`, fullPage: true });
 await wait(3000);
+s = await page.evaluate(() => demo.bus.quadrants[0].lights);
+check('after the Light test the airplane\'s lights come back (DOOR on, ENGINE FIRE off)', s.DOOR && !s.ENGINE_FIRE, JSON.stringify(s));
 await page.click('#quadrantList .card .forget');
 await wait(300);
 check('Disconnect & forget removes the card and brings back the preview', await page.evaluate(() => document.querySelectorAll('#quadrantList .card').length === 0 && !document.getElementById('previewBox').hidden));
 
-// ---- 3. ?mock=1, game controller path: levers and buttons, no lights, no switches
-await page.goto(base + '?mock=1');
+// ---- 3. ?mock=1&quadrants=2: two quadrants, each with its own Light test
+await page.goto(url('?mock=1&quadrants=2'));
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+await page.click('#connect'); await page.click('#connect');
+await page.waitForFunction(() => document.querySelectorAll('#quadrantList .card').length === 2, null, { timeout: 10000 });
+await page.click('#quadrantList .card:nth-child(2) .identify');
+await wait(300);
+s = await page.evaluate(() => demo.bus.quadrants.map((m) => !!m.lights?.ENGINE_FIRE));
+check('two quadrants: Light test on quadrant 2 lights only quadrant 2', s[0] === false && s[1] === true, JSON.stringify(s));
+
+// ---- 4. ?mock=1&real=1: the picture of a "real" quadrant drives the airplane; hardware takes over again
+await page.goto(url('?mock=1&real=1'));
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+await page.click('#connect');
+await page.waitForFunction(() => document.querySelectorAll('#quadrantList .card').length === 1, null, { timeout: 10000 });
+await wait(300);
+await click(c1, 'switch', 1);
+await drag(c1, 1, 0, 0.6);
+await click(c1, 'gear', 'up');
+await click(c1, 'selector', 'VS');
+await wait(300);
+s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0], v = demo.viewState(q); return { plane: { sw1: demo.plane.switches[1], lever: demo.plane.levers[1], gearDown: demo.plane.gearDown, mode: demo.plane.mode }, view: { sw1: v.switches[1], lever: v.levers[1], gear: v.gear, sel: v.selector }, hw: demo.bus.quadrants[0].switchPosition(1) }; });
+check('real quadrant picture: switch, lever, gear and selector clicks drive the airplane', s.plane.sw1 === true && Math.abs(s.plane.lever - 0.6) < 0.03 && s.plane.gearDown === false && s.plane.mode === 'VS', JSON.stringify(s.plane));
+check('real quadrant picture follows the clicks (hardware itself unchanged)', s.view.sw1 === 'up' && Math.abs(s.view.lever - 0.6) < 0.03 && s.view.gear === 'up' && s.view.sel === 'VS' && s.hw === 'down', JSON.stringify(s));
+px = await pixel(c1, 'switchKnob', [1, 'up']);
+check('picture: switch 1 drawn up after the on-screen click', bright(px), JSON.stringify(px));
+await page.evaluate(() => { const m = demo.bus.quadrants[0]; m.setSwitch(1, 'up'); m.setSwitch(1, 'down'); m.setLever(1, 0.2); m.gear('up'); m.gear('down'); });
+await wait(300);
+s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0], v = demo.viewState(q); return { sw1: demo.plane.switches[1], lever: demo.plane.levers[1], gearDown: demo.plane.gearDown, view: [v.switches[1], v.levers[1], v.gear] }; });
+check('moving the real controls takes over again (switch down, lever 20%, gear down)', s.sw1 === false && Math.abs(s.lever - 0.2) < 0.01 && s.gearDown === true && s.view[0] === 'down' && Math.abs(s.view[1] - 0.2) < 0.01 && s.view[2] === 'down', JSON.stringify(s));
+
+// ---- 5. ?mock=1, game controller path: levers and buttons, no lights, no switches
+await page.goto(url('?mock=1'));
 await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
 await page.click('#useGamepad');
 await page.waitForFunction(() => document.querySelectorAll('#quadrantList .card').length === 1, null, { timeout: 10000 });
@@ -151,6 +187,20 @@ s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0]; return { 
 check('game controller: lever 1 and NAV button arrive', s.source === 'gamepad' && Math.abs(s.lever - 0.5) < 0.05 && s.nav === true, JSON.stringify(s));
 check('game controller: no lights sent, no Light test, switches unknown', !s.canLight && s.reports === 0 && s.test && s.sw === null, JSON.stringify(s));
 await page.screenshot({ path: `${out}/demo-gamepad.png`, fullPage: true });
+await page.click('#quadrantList .card .forget');
+await wait(200);
+await page.evaluate(() => demo.bus.quadrants[0].setLever(1, 0.9));
+await wait(200);
+s = await page.evaluate(() => ({ cards: document.querySelectorAll('#quadrantList .card').length, lever: demo.plane.levers[1] }));
+check('game controller: after Disconnect the closed quadrant no longer flies the airplane', s.cards === 0 && Math.abs(s.lever - 0.5) < 0.05, JSON.stringify(s));
+
+// ---- 6. narrow screen: nothing sticks out sideways
+await page.setViewportSize({ width: 420, height: 900 });
+await page.goto(url(''));
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+s = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
+check('phone width: no sideways scrolling', s.scroll <= s.width, JSON.stringify(s));
+await page.screenshot({ path: `${out}/demo-narrow.png`, fullPage: true });
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 console.log(`\nbrowser demo: ${pass} passed, ${fail} failed`);

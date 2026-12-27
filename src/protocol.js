@@ -8,7 +8,7 @@
 //   - lights: BetterBravoLights (MIT), danderio's Honeycomb-Bravo-Lua_scripts (MIT), OpenFlight (MIT OR Apache-2.0)
 // Nothing here was copied from any program; the tables were rewritten from those documents.
 
-export const VENDOR_ID = 0x294b;          // Honeycomb Aeronautical
+export const VENDOR_ID = 0x294b;          // the quadrant maker's USB vendor id
 export const PRODUCT_ID = 0x1901;         // Bravo Throttle Quadrant
 // Per OpenFlight only: early units used Microchip's default ids. Listed so the chooser still offers such a unit.
 export const OLD_VENDOR_ID = 0x04d8;
@@ -73,7 +73,7 @@ const DETENT_BUTTON = { 1: 24, 2: 25, 3: 26, 4: 27, 5: 28, 6: 33 };
 // HID names its axes by "usage": X, Y, Z, Rx, Ry, Rz ... (Generic Desktop usages 0x30 upward).
 export const AXIS_NAMES = ['X', 'Y', 'Z', 'Rx', 'Ry', 'Rz', 'Slider', 'Dial', 'Wheel'];
 // Which axis each lever moves. From RoystonS' notes (MSFS names: L-Axis X/Y/Z = X/Y/Z, R-Axis X/Y/Z = Rx/Ry/Rz);
-// Sporty's X-Plane sheet lists the same pairs in another order. NOT checked on Lewis's quadrant yet, so it is
+// Sporty's X-Plane sheet lists the same pairs in another order. NOT checked on a real quadrant yet, so it is
 // only a default: pass `levers` to ThrottleQuadrants, or call quadrant.setLeverAxis(), to change it.
 export const DEFAULT_LEVERS = { 1: 'Y', 2: 'X', 3: 'Rz', 4: 'Ry', 5: 'Rx', 6: 'Z' };
 

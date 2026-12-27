@@ -234,6 +234,25 @@ test('Gamepad API fallback: shows up after first input, levers and buttons 1-32,
   quadrants.stopGamepad();
 });
 
+test('Gamepad API: a quadrant the app closed stays quiet, and useGamepad() again brings it back', async () => {
+  const { bus, quadrants } = await setup();
+  const connects = collect(quadrants, 'connect');
+  quadrants.useGamepad({ intervalMs: 2 });
+  const m = bus.quadrants[0];
+  m.setLever(1, 0.5); await settle(10);
+  const q = connects[0].quadrant;
+  const levers = collect(q, 'lever');
+  await q.close();
+  m.setLever(1, 0.9); await settle(10);
+  assert.equal(levers.length, 0, 'closed quadrant sends no more events');
+  assert.equal(quadrants.quadrants.length, 0);
+  quadrants.useGamepad();
+  await settle(10);
+  assert.equal(connects.length, 2, 'offered again as a new quadrant');
+  assert.ok(Math.abs(connects[1].quadrant.state.levers[1] - 0.9) < 0.01);
+  quadrants.stopGamepad();
+});
+
 test('several quadrants, reconnect, unplug, forget', async () => {
   const { bus, quadrants } = await setup(2);
   assert.ok(FILTERS.some((f) => f.vendorId === 0x294b && f.productId === 0x1901));

@@ -89,7 +89,11 @@ export class ThrottleQuadrants extends EventTarget {
    */
   useGamepad({ intervalMs = 16 } = {}) {
     if (!this.gamepads) throw new Error('This browser has no Gamepad API.');
-    if (this._padTimer) return;
+    if (this._padTimer) {
+      // already watching: forget quadrants the app closed, so the next poll offers them again
+      for (const [index, entry] of this._pads) if (entry.quadrant.closed) this._pads.delete(index);
+      return;
+    }
     this._pads = new Map();                    // gamepad index -> { quadrant, key }
     const poll = () => {
       const list = [...(this.gamepads.getGamepads() || [])];
@@ -107,6 +111,7 @@ export class ThrottleQuadrants extends EventTarget {
           this._pads.set(index, entry);
           this._add(q);
         }
+        if (entry.quadrant.closed) return;     // closed by the app: stays quiet until useGamepad() is called again
         const key = frameKey(gp);
         if (key !== entry.key) { entry.key = key; entry.quadrant.handleFrame(gamepadFrame(gp)); }
       });

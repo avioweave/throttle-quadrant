@@ -1,158 +1,186 @@
-// picture.js - a simple 2D picture of the throttle quadrant (not to scale, layout approximate) that mirrors what
-// the library reports (levers, switches, buttons) and what the quadrant was last sent (lights).
-// hitTest() turns a click on the picture into a control, so the demo can drive pretend quadrants with the mouse.
-export const PICTURE_W = 900, PICTURE_H = 615;
+// picture.js - a simple 2D picture of the throttle quadrant, seen from the pilot's seat. It mirrors what the
+// library reports (levers, switches, buttons) and what the quadrant was last sent (lights).
+// hitTest() turns a click on the picture into a control, so the demo can be driven with the mouse.
+//
+// Layout follows the maker's product photos and published reviews (not to scale):
+//   top strip of the front face: the five-way selector (labels ALT, VS, HDG, CRS, IAS stacked on its left), the
+//     seven autopilot mode buttons HDG NAV APR REV ALT VS IAS, then the DEC / INC knob
+//   right of that strip: the AUTO PILOT button; below it the spring-loaded FLAPS paddle
+//   left wing: the three gear lights in a triangle (N on top, L and R below) and under them the GEAR lever (UP / DOWN)
+//   middle of the face: the seven toggle switches in a row, and under them the annunciator panel (2 rows of 7)
+//   in front of the face: the six levers (forward = up in the picture) with the detent zone at the back end,
+//     and the pitch trim wheel standing on the left side
+export const PICTURE_W = 900, PICTURE_H = 640;
 
-const AP_NAMES = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS', 'AUTOPILOT'];
-const SELECTOR = { x: 80, y: 95, labelR: 58, r: 26 };
-const MODE_ANGLES = { IAS: 200, CRS: 235, HDG: 270, VS: 305, ALT: 340 };
-const KNOB = { x: 190, y: 95, r: 36 };
-const AP = { x: 266, y: 62, w: 64, h: 58, gap: 76 };
+const AP_BUTTONS = ['HDG', 'NAV', 'APR', 'REV', 'ALT', 'VS', 'IAS'];
+const MODES_TOP_DOWN = ['ALT', 'VS', 'HDG', 'CRS', 'IAS'];             // as printed beside the selector
+const STRIP = { x: 185, y: 14, w: 550, h: 84 };
+const SELECTOR = { labelX: 207, top: 26, step: 15, x: 252, y: 56, r: 18 };
+const AP = { x: 286, y: 36, w: 46, h: 40, gap: 54 };
+const KNOB = { x: 696, y: 56, r: 30 };
+const AUTOPILOT = { x: 765, y: 30, w: 80, h: 52 };
+const FLAPS = { x: 775, y: 132, w: 60, h: 150 };
+const SW = { x: 185, y: 112, w: 44, h: 52, pitch: 550 / 7 };
 export const ANNUNCIATOR_ROWS = [
   ['MASTER_WARNING', 'ENGINE_FIRE', 'LOW_OIL_PRESSURE', 'LOW_FUEL_PRESSURE', 'ANTI_ICE', 'STARTER_ENGAGED', 'APU'],
   ['MASTER_CAUTION', 'VACUUM', 'LOW_HYD_PRESSURE', 'AUX_FUEL_PUMP', 'PARKING_BRAKE', 'LOW_VOLTS', 'DOOR'],
 ];
 const WARNING = new Set(['MASTER_WARNING', 'ENGINE_FIRE']);           // red; the rest amber
-const ANN = { x: 33, y: 172, w: 114, h: 42, gap: 6 };
-const SW = { x: 48, y: 292, w: 54, h: 70, gap: 122 };
-const GEAR = { x: 30, y: 440, w: 70, h: 150 };
-const GEAR_LIGHTS = { x: 128, ys: [460, 510, 560], names: ['LEFT', 'NOSE', 'RIGHT'] };
-const FLAPS = { x: 170, y: 440, w: 60, h: 150 };
-const LEVER = { x: 300, gap: 82, top: 445, bottom: 550, detentTop: 560, detentBottom: 593, half: 26 };
-const TRIM = { x: 790, y: 440, w: 70, h: 150 };
+const ANN = { x: 186, y: 208, w: 74, h: 36, gap: 5 };
+const GEAR_LIGHTS = { LEFT: [62, 100], NOSE: [95, 40], RIGHT: [128, 100] };
+const GEAR = { x: 65, y: 140, w: 60, h: 145 };
+const BODY = { x: 150, y: 305, w: 620, h: 325 };
+const TRIM = { x: 162, y: 345, w: 48, h: 250 };
+const LEVER = { x: 285, gap: 82, top: 368, bottom: 528, detentTop: 545, detentBottom: 585, half: 28 };
 
-const at = (deg, r) => [SELECTOR.x + Math.cos(deg * Math.PI / 180) * r, SELECTOR.y + Math.sin(deg * Math.PI / 180) * r];
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 const apBox = (i) => ({ x: AP.x + i * AP.gap, y: AP.y, w: AP.w, h: AP.h });
-const swBox = (i) => ({ x: SW.x + i * SW.gap, y: SW.y, w: SW.w, h: SW.h });
+const swBox = (i) => ({ x: SW.x + i * SW.pitch + (SW.pitch - SW.w) / 2, y: SW.y, w: SW.w, h: SW.h });
+const annBox = (r, c) => ({ x: ANN.x + c * (ANN.w + ANN.gap), y: ANN.y + r * (ANN.h + ANN.gap), w: ANN.w, h: ANN.h });
+const modeY = (mode) => SELECTOR.top + MODES_TOP_DOWN.indexOf(mode) * SELECTOR.step;
 const leverX = (n) => LEVER.x + (n - 1) * LEVER.gap;
 const leverY = (v) => LEVER.bottom - v * (LEVER.bottom - LEVER.top);       // value 1 = pushed all the way forward (up)
+export const leverValueAt = (y) => Math.min(1, Math.max(0, (LEVER.bottom - y) / (LEVER.bottom - LEVER.top)));
+/** The selector position nearest to a height on the picture (for dragging along the labels). */
+export const nearestMode = (y) => MODES_TOP_DOWN[Math.min(4, Math.max(0, Math.round((y - SELECTOR.top) / SELECTOR.step)))];
+export const GEOMETRY = { knob: KNOB };
+
+const C = { face: '#16191d', edge: '#3a4048', part: '#262b31', partEdge: '#4a515a', text: '#e6edf3', dim: '#8b949e', pick: '#ffd166' };
 
 /**
  * Draw the quadrant.
- * view: { state: quadrant.state, shown: lights { NAME: bool } | null, canLight, trimTurns, flaps (notches, 0-3),
- *         switchLabels { 1: 'BATTERY' }, leverLabels { 1: 'throttle' }, leverColors { 1: '#111' } }
+ * view: { state: quadrant.state (or the demo's merged view of it), shown: lights { NAME: bool } | null, canLight,
+ *         trimTurns, flaps (notches, 0-3), switchLabels { 1: 'BATTERY' }, leverLabels { 1: 'throttle' },
+ *         leverColors { 1: '#111' } }
  */
 export function drawPicture(ctx, view) {
   const st = view.state || {};
   const lit = view.shown || {};
-  const pressed = st.pressed || new Set();
   const btn = st.buttons || {};
   ctx.save();
-  ctx.fillStyle = '#16191d'; roundRect(ctx, 0, 0, PICTURE_W, PICTURE_H, 18); ctx.fill();
-  ctx.strokeStyle = '#3a4048'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.clearRect(0, 0, PICTURE_W, PICTURE_H);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // the front face, and the lever box in front of it
+  ctx.fillStyle = C.face; roundRect(ctx, 0, 0, PICTURE_W, 300, 18); ctx.fill();
+  ctx.strokeStyle = C.edge; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#111418'; roundRect(ctx, BODY.x, BODY.y, BODY.w, BODY.h, 16); ctx.fill(); ctx.stroke();
 
-  // --- autopilot row: selector, knob, eight buttons with their lights
-  label(ctx, 'AUTOPILOT', 20, 20, 'left');
-  for (const [mode, deg] of Object.entries(MODE_ANGLES)) {
-    const [x, y] = at(deg, SELECTOR.labelR);
-    ctx.fillStyle = st.selector === mode ? '#ffd166' : '#8b949e';
-    ctx.font = `${st.selector === mode ? 700 : 500} 13px system-ui, sans-serif`;
-    ctx.fillText(mode, x, y);
+  // --- autopilot strip: selector, seven mode buttons, DEC / INC knob
+  ctx.fillStyle = '#0d1014'; roundRect(ctx, STRIP.x, STRIP.y, STRIP.w, STRIP.h, 8); ctx.fill();
+  for (const mode of MODES_TOP_DOWN) {
+    const on = st.selector === mode;
+    ctx.fillStyle = on ? C.pick : C.dim; ctx.font = `${on ? 700 : 500} 11px system-ui, sans-serif`;
+    ctx.fillText(mode, SELECTOR.labelX, modeY(mode));
   }
-  circle(ctx, SELECTOR.x, SELECTOR.y, SELECTOR.r, '#2b3036', '#4a515a');
+  circle(ctx, SELECTOR.x, SELECTOR.y, SELECTOR.r, '#2b3036', C.partEdge);
   if (st.selector) {
-    const [px, py] = at(MODE_ANGLES[st.selector], SELECTOR.r - 4);
-    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(SELECTOR.x, SELECTOR.y); ctx.lineTo(px, py); ctx.stroke();
-  } else { ctx.fillStyle = '#8b949e'; ctx.font = '12px system-ui'; ctx.fillText('?', SELECTOR.x, SELECTOR.y); }
-  circle(ctx, KNOB.x, KNOB.y, KNOB.r, '#2b3036', '#4a515a');
-  ctx.fillStyle = '#8b949e'; ctx.font = '600 20px system-ui';
-  ctx.fillText('−', KNOB.x - 16, KNOB.y); ctx.fillText('+', KNOB.x + 16, KNOB.y);
-  ctx.strokeStyle = '#4a515a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(KNOB.x, KNOB.y - KNOB.r); ctx.lineTo(KNOB.x, KNOB.y + KNOB.r); ctx.stroke();
-  AP_NAMES.forEach((name, i) => {
-    const b = apBox(i);
-    ctx.fillStyle = btn[name] ? '#3d444d' : '#262b31'; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
-    ctx.strokeStyle = '#4a515a'; ctx.stroke();
-    ctx.fillStyle = lit[name] ? '#6dff86' : '#1e3323'; roundRect(ctx, b.x + 8, b.y + 6, b.w - 16, 8, 3); ctx.fill();
-    ctx.fillStyle = '#e6edf3'; ctx.font = '600 12px system-ui';
-    ctx.fillText(name === 'AUTOPILOT' ? 'AUTO PILOT' : name, b.x + b.w / 2, b.y + 36);
-  });
+    const a = Math.atan2(modeY(st.selector) - SELECTOR.y, SELECTOR.labelX + 14 - SELECTOR.x);
+    ctx.strokeStyle = C.pick; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(SELECTOR.x, SELECTOR.y);
+    ctx.lineTo(SELECTOR.x + Math.cos(a) * (SELECTOR.r - 3), SELECTOR.y + Math.sin(a) * (SELECTOR.r - 3)); ctx.stroke();
+  } else { ctx.fillStyle = C.dim; ctx.font = '12px system-ui'; ctx.fillText('?', SELECTOR.x, SELECTOR.y); }
+  AP_BUTTONS.forEach((name, i) => apButton(ctx, apBox(i), name, btn[name], lit[name]));
+  circle(ctx, KNOB.x, KNOB.y, KNOB.r, '#2b3036', C.partEdge);
+  ctx.strokeStyle = C.partEdge; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(KNOB.x, KNOB.y - KNOB.r); ctx.lineTo(KNOB.x, KNOB.y + KNOB.r); ctx.stroke();
+  ctx.fillStyle = C.dim; ctx.font = '600 9px system-ui'; ctx.fillText('DEC', KNOB.x - 14, KNOB.y); ctx.fillText('INC', KNOB.x + 14, KNOB.y);
 
-  // --- annunciator panel: 14 warning lights (red for the two warnings, amber for the cautions)
-  label(ctx, 'ANNUNCIATOR PANEL', 20, ANN.y - 12, 'left');
-  ANNUNCIATOR_ROWS.forEach((row, r) => row.forEach((name, c) => {
-    const x = ANN.x + c * (ANN.w + ANN.gap), y = ANN.y + r * (ANN.h + ANN.gap), on = !!lit[name];
-    ctx.fillStyle = on ? (WARNING.has(name) ? '#ff4a2f' : '#ffb000') : '#24211a'; roundRect(ctx, x, y, ANN.w, ANN.h, 4); ctx.fill();
-    ctx.fillStyle = on ? '#111' : '#6b6455'; ctx.font = '700 11px system-ui';
-    const words = name.replace(/_/g, ' ').split(' ');
-    const half = Math.ceil(words.length / 2);
-    if (words.length > 2) { ctx.fillText(words.slice(0, half).join(' '), x + ANN.w / 2, y + 14); ctx.fillText(words.slice(half).join(' '), x + ANN.w / 2, y + 29); }
-    else ctx.fillText(words.join(' '), x + ANN.w / 2, y + ANN.h / 2);
-  }));
-  if (!view.canLight) { ctx.fillStyle = '#8b949e'; ctx.font = '12px system-ui'; ctx.fillText('(lights need WebHID: the game controller path cannot set them)', PICTURE_W / 2, ANN.y + 2 * ANN.h + 14); }
+  // --- right wing: AUTO PILOT button, FLAPS paddle (springs back to the middle)
+  apButton(ctx, AUTOPILOT, 'AUTOPILOT', btn.AUTOPILOT, lit.AUTOPILOT);
+  ctx.fillStyle = C.part; roundRect(ctx, FLAPS.x, FLAPS.y, FLAPS.w, FLAPS.h, 8); ctx.fill();
+  const fy = st.flaps === 'up' ? FLAPS.y + 25 : st.flaps === 'down' ? FLAPS.y + FLAPS.h - 25 : FLAPS.y + FLAPS.h / 2;
+  ctx.fillStyle = '#efeadf'; roundRect(ctx, FLAPS.x + 6, fy - 11, FLAPS.w - 12, 22, 4); ctx.fill();
+  ctx.fillStyle = C.dim; ctx.font = '600 11px system-ui';
+  ctx.fillText('FLAPS', FLAPS.x + FLAPS.w / 2, FLAPS.y - 10);
+  ctx.font = '10px system-ui'; ctx.fillText('up', FLAPS.x + FLAPS.w + 14, FLAPS.y + 25); ctx.fillText('down', FLAPS.x + FLAPS.w + 14, FLAPS.y + FLAPS.h - 25);
+  if (view.flaps !== undefined) { ctx.font = '600 11px system-ui'; ctx.fillText(`notch ${view.flaps}`, FLAPS.x + FLAPS.w / 2, FLAPS.y + FLAPS.h + 10); }
+
+  // --- left wing: gear lights triangle and the gear lever
+  ctx.strokeStyle = C.partEdge; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(...GEAR_LIGHTS.NOSE); ctx.lineTo(...GEAR_LIGHTS.RIGHT); ctx.lineTo(...GEAR_LIGHTS.LEFT); ctx.closePath(); ctx.stroke();
+  ctx.fillStyle = C.text; ctx.font = '700 12px system-ui'; ctx.fillText('GEAR', 95, 80);
+  for (const [g, [x, y]] of Object.entries(GEAR_LIGHTS)) {
+    const green = lit[`GEAR_${g}_GREEN`], red = lit[`GEAR_${g}_RED`];
+    circle(ctx, x, y, 12, green && red ? '#ffb000' : green ? '#6dff86' : red ? '#ff4a2f' : '#2a2f35', C.partEdge);
+  }
+  ctx.fillStyle = C.dim; ctx.font = '600 10px system-ui';
+  ctx.fillText('N', 95, 20); ctx.fillText('L', 42, 112); ctx.fillText('R', 148, 112);
+  ctx.fillStyle = C.part; roundRect(ctx, GEAR.x, GEAR.y, GEAR.w, GEAR.h, 8); ctx.fill();
+  ctx.fillStyle = '#0d1014'; roundRect(ctx, GEAR.x + GEAR.w / 2 - 6, GEAR.y + 14, 12, GEAR.h - 28, 6); ctx.fill();
+  const gy = st.gear === 'up' ? GEAR.y + 28 : st.gear === 'down' ? GEAR.y + GEAR.h - 28 : GEAR.y + GEAR.h / 2;
+  circle(ctx, GEAR.x + GEAR.w / 2, gy, 17, '#e6edf3', C.dim);
+  ctx.fillStyle = C.dim; ctx.font = '600 11px system-ui';
+  ctx.fillText('UP', GEAR.x + GEAR.w + 18, GEAR.y + 28); ctx.fillText('DOWN', GEAR.x + GEAR.w + 24, GEAR.y + GEAR.h - 28);
 
   // --- seven toggle switches
   for (let i = 0; i < 7; i++) {
-    const b = swBox(i), pos = st.switches?.[i + 1];
-    ctx.fillStyle = '#262b31'; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
-    ctx.strokeStyle = '#4a515a'; ctx.stroke();
-    const cy = pos === 'up' ? b.y + 16 : pos === 'down' ? b.y + b.h - 16 : b.y + b.h / 2;
-    ctx.strokeStyle = pos ? '#c9d1d9' : '#555'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(b.x + b.w / 2, b.y + b.h / 2); ctx.lineTo(b.x + b.w / 2, cy); ctx.stroke();
-    circle(ctx, b.x + b.w / 2, cy, 7, pos ? '#e6edf3' : '#555', null);
-    ctx.fillStyle = '#8b949e'; ctx.font = '600 11px system-ui';
-    ctx.fillText(`${i + 1} ${view.switchLabels?.[i + 1] || ''}`.trim(), b.x + b.w / 2, b.y + b.h + 12);
+    const b = swBox(i), pos = st.switches?.[i + 1], cx = b.x + b.w / 2;
+    ctx.fillStyle = C.part; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
+    ctx.strokeStyle = C.partEdge; ctx.lineWidth = 2; ctx.stroke();
+    const cy = pos === 'up' ? b.y + 13 : pos === 'down' ? b.y + b.h - 13 : b.y + b.h / 2;
+    ctx.strokeStyle = pos ? '#c9d1d9' : '#555'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(cx, b.y + b.h / 2); ctx.lineTo(cx, cy); ctx.stroke();
+    circle(ctx, cx, cy, 7, pos ? C.text : '#555', null);
+    // label under the switch: number and name, the name's last word on a second line if it is long
+    const words = `${i + 1} ${view.switchLabels?.[i + 1] || ''}`.trim().split(' ');
+    const lines = words.join(' ').length > 11 && words.length > 2 ? [words.slice(0, -1).join(' '), words.at(-1)] : [words.join(' ')];
+    ctx.fillStyle = C.dim; ctx.font = '600 10px system-ui';
+    lines.forEach((t, k) => ctx.fillText(t, cx, b.y + b.h + 10 + k * 12));
   }
 
-  // --- gear lever and the three gear lights
-  ctx.fillStyle = '#262b31'; roundRect(ctx, GEAR.x, GEAR.y, GEAR.w, GEAR.h, 8); ctx.fill();
-  const gy = st.gear === 'up' ? GEAR.y + 28 : st.gear === 'down' ? GEAR.y + GEAR.h - 28 : GEAR.y + GEAR.h / 2;
-  ctx.strokeStyle = '#8b949e'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(GEAR.x + GEAR.w / 2, GEAR.y + GEAR.h / 2); ctx.lineTo(GEAR.x + GEAR.w / 2, gy); ctx.stroke();
-  circle(ctx, GEAR.x + GEAR.w / 2, gy, 16, '#e6edf3', '#8b949e');
-  ctx.fillStyle = '#8b949e'; ctx.font = '600 11px system-ui';
-  ctx.fillText('GEAR UP', GEAR.x + GEAR.w / 2, GEAR.y - 8); ctx.fillText('DOWN', GEAR.x + GEAR.w / 2, GEAR.y + GEAR.h + 12);
-  GEAR_LIGHTS.names.forEach((g, i) => {
-    const green = lit[`GEAR_${g}_GREEN`], red = lit[`GEAR_${g}_RED`];
-    const color = green && red ? '#ffb000' : green ? '#6dff86' : red ? '#ff4a2f' : '#2a2f35';
-    circle(ctx, GEAR_LIGHTS.x, GEAR_LIGHTS.ys[i], 13, color, '#4a515a');
-    ctx.fillStyle = '#8b949e'; ctx.fillText(g[0], GEAR_LIGHTS.x + 22, GEAR_LIGHTS.ys[i]);
-  });
+  // --- annunciator panel: 14 warning lights (red for the two warnings, amber for the cautions)
+  ANNUNCIATOR_ROWS.forEach((row, r) => row.forEach((name, c) => {
+    const b = annBox(r, c), on = !!lit[name];
+    ctx.fillStyle = on ? (WARNING.has(name) ? '#ff4a2f' : '#ffb000') : '#24211a'; roundRect(ctx, b.x, b.y, b.w, b.h, 4); ctx.fill();
+    ctx.fillStyle = on ? '#111' : '#6b6455'; ctx.font = '700 10px system-ui';
+    const words = name.replace(/_/g, ' ').split(' ');
+    if (words.length === 1) ctx.fillText(words[0], b.x + b.w / 2, b.y + b.h / 2);
+    else {
+      const top = words.length > 2 ? words.slice(0, 2) : words.slice(0, 1);
+      ctx.fillText(top.join(' '), b.x + b.w / 2, b.y + 12); ctx.fillText(words.slice(top.length).join(' '), b.x + b.w / 2, b.y + 25);
+    }
+  }));
+  if (!view.canLight) { ctx.fillStyle = C.dim; ctx.font = '11px system-ui'; ctx.fillText('(lights need WebHID: the game controller path cannot set them)', STRIP.x + STRIP.w / 2, 294); }
 
-  // --- flaps lever (springs back to the middle) with the pretend airplane's flap notches
-  ctx.fillStyle = '#262b31'; roundRect(ctx, FLAPS.x, FLAPS.y, FLAPS.w, FLAPS.h, 8); ctx.fill();
-  const fy = st.flaps === 'up' ? FLAPS.y + 25 : st.flaps === 'down' ? FLAPS.y + FLAPS.h - 25 : FLAPS.y + FLAPS.h / 2;
-  ctx.fillStyle = '#e6edf3'; roundRect(ctx, FLAPS.x + 8, fy - 9, FLAPS.w - 16, 18, 4); ctx.fill();
-  ctx.fillStyle = '#8b949e'; ctx.fillText('FLAPS', FLAPS.x + FLAPS.w / 2, FLAPS.y - 8);
-  if (view.flaps !== undefined) ctx.fillText(`notch ${view.flaps}`, FLAPS.x + FLAPS.w / 2, FLAPS.y + FLAPS.h + 12);
-
-  // --- six levers: track, handle, and the "past the detent" zone at the bottom
+  // --- six levers: track, handle, and the detent zone at the back end
   for (let n = 1; n <= 6; n++) {
-    const x = leverX(n), v = st.levers?.[n];
-    ctx.fillStyle = '#0d1014'; roundRect(ctx, x - 5, LEVER.top - 6, 10, LEVER.bottom - LEVER.top + 12, 4); ctx.fill();
-    const past = st.pastDetent?.[n];
-    ctx.fillStyle = past ? '#ffd166' : '#24211a'; roundRect(ctx, x - LEVER.half, LEVER.detentTop, LEVER.half * 2, LEVER.detentBottom - LEVER.detentTop, 4); ctx.fill();
+    const x = leverX(n), v = st.levers?.[n], past = st.pastDetent?.[n];
+    ctx.fillStyle = '#05070a'; roundRect(ctx, x - 5, LEVER.top - 6, 10, LEVER.detentBottom - LEVER.top + 6, 4); ctx.fill();
+    ctx.fillStyle = past ? C.pick : '#24211a'; roundRect(ctx, x - LEVER.half, LEVER.detentTop, LEVER.half * 2, LEVER.detentBottom - LEVER.detentTop, 4); ctx.fill();
     ctx.fillStyle = past ? '#111' : '#6b6455'; ctx.font = '600 10px system-ui'; ctx.fillText('DETENT', x, (LEVER.detentTop + LEVER.detentBottom) / 2);
     if (v !== null && v !== undefined) {
       const y = leverY(v);
-      ctx.fillStyle = view.leverColors?.[n] || '#9aa4ae'; roundRect(ctx, x - 22, y - 10, 44, 20, 5); ctx.fill();
+      const color = view.leverColors?.[n];
+      ctx.fillStyle = color || '#9aa4ae'; roundRect(ctx, x - 24, y - 11, 48, 22, 5); ctx.fill();
       ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = color ? '#fff' : '#111'; ctx.font = '700 11px system-ui'; ctx.fillText(`${Math.round(v * 100)}%`, x, y + 1);
     }
-    ctx.fillStyle = '#e6edf3'; ctx.font = '700 13px system-ui'; ctx.fillText(String(n), x, LEVER.top - 38);
-    ctx.fillStyle = '#8b949e'; ctx.font = '11px system-ui';
-    ctx.fillText(view.leverLabels?.[n] || '', x, LEVER.top - 23);
-    ctx.fillText(v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`, x + 36, LEVER.bottom - 4);
+    ctx.fillStyle = C.text; ctx.font = '700 13px system-ui'; ctx.fillText(String(n), x, LEVER.top - 44);
+    ctx.fillStyle = C.dim; ctx.font = '11px system-ui';
+    ctx.fillText(view.leverLabels?.[n] || '', x, LEVER.top - 28);
+    if (v === null || v === undefined) ctx.fillText('—', x, (LEVER.top + LEVER.bottom) / 2);   // not reported yet
   }
+  ctx.fillStyle = C.dim; ctx.font = '10px system-ui'; ctx.textAlign = 'right';
+  ctx.fillText('forward ▲', BODY.x + BODY.w - 10, LEVER.top - 44); ctx.fillText('back ▼', BODY.x + BODY.w - 10, LEVER.detentBottom + 18);
+  ctx.textAlign = 'center';
 
-  // --- trim wheel: ridges move as it turns
-  ctx.fillStyle = '#262b31'; roundRect(ctx, TRIM.x, TRIM.y, TRIM.w, TRIM.h, 10); ctx.fill();
+  // --- trim wheel: ridges move as it turns (top = forward = nose down)
+  ctx.fillStyle = C.part; roundRect(ctx, TRIM.x, TRIM.y, TRIM.w, TRIM.h, 12); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.rect(TRIM.x, TRIM.y, TRIM.w, TRIM.h); ctx.clip();
   const off = (((view.trimTurns || 0) * 6) % 16 + 16) % 16;
-  ctx.strokeStyle = '#4a515a'; ctx.lineWidth = 3;
-  for (let y = TRIM.y - 16 + off; y < TRIM.y + TRIM.h + 16; y += 16) { ctx.beginPath(); ctx.moveTo(TRIM.x + 12, y); ctx.lineTo(TRIM.x + TRIM.w - 12, y); ctx.stroke(); }
+  ctx.strokeStyle = C.partEdge; ctx.lineWidth = 3;
+  for (let y = TRIM.y - 16 + off; y < TRIM.y + TRIM.h + 16; y += 16) { ctx.beginPath(); ctx.moveTo(TRIM.x + 9, y); ctx.lineTo(TRIM.x + TRIM.w - 9, y); ctx.stroke(); }
   ctx.restore();
-  ctx.fillStyle = '#8b949e'; ctx.font = '600 11px system-ui';
-  ctx.fillText('TRIM ▲ nose dn', TRIM.x + TRIM.w / 2, TRIM.y - 8); ctx.fillText('▼ nose up', TRIM.x + TRIM.w / 2, TRIM.y + TRIM.h + 12);
+  ctx.fillStyle = C.dim; ctx.font = '600 10px system-ui';
+  ctx.fillText('TRIM', TRIM.x + TRIM.w / 2, TRIM.y - 26); ctx.fillText('▲ nose dn', TRIM.x + TRIM.w / 2, TRIM.y - 12);
+  ctx.fillText('▼ nose up', TRIM.x + TRIM.w / 2, TRIM.y + TRIM.h + 12);
   ctx.restore();
 }
 
 /** Picture coordinates -> which control is there (or null). */
 export function hitTest(x, y) {
-  for (const [mode, deg] of Object.entries(MODE_ANGLES)) {
-    const [lx, ly] = at(deg, SELECTOR.labelR);
-    if (Math.hypot(x - lx, y - ly) < 20) return { kind: 'selector', mode };
-  }
+  if (x >= SELECTOR.labelX - 20 && x <= SELECTOR.labelX + 16 && y >= SELECTOR.top - 8 && y <= modeY('IAS') + 8) return { kind: 'selector', mode: nearestMode(y) };
+  if (Math.hypot(x - SELECTOR.x, y - SELECTOR.y) <= SELECTOR.r + 4) return { kind: 'selector', mode: null };   // grab it and drag
   if (Math.hypot(x - KNOB.x, y - KNOB.y) <= KNOB.r) return { kind: 'knob', delta: x < KNOB.x ? -1 : +1 };
-  for (let i = 0; i < AP_NAMES.length; i++) if (inBox(apBox(i), x, y)) return { kind: 'button', name: AP_NAMES[i] };
+  for (let i = 0; i < AP_BUTTONS.length; i++) if (inBox(apBox(i), x, y)) return { kind: 'button', name: AP_BUTTONS[i] };
+  if (inBox(AUTOPILOT, x, y)) return { kind: 'button', name: 'AUTOPILOT' };
   for (let i = 0; i < 7; i++) if (inBox(swBox(i), x, y)) return { kind: 'switch', n: i + 1 };
   if (inBox(GEAR, x, y)) return { kind: 'gear', position: y < GEAR.y + GEAR.h / 2 ? 'up' : 'down' };
   if (inBox(FLAPS, x, y)) return { kind: 'flaps', position: y < FLAPS.y + FLAPS.h / 2 ? 'up' : 'down' };
@@ -160,17 +188,16 @@ export function hitTest(x, y) {
   for (let n = 1; n <= 6; n++) {
     if (Math.abs(x - leverX(n)) > LEVER.half) continue;
     if (y >= LEVER.detentTop && y <= LEVER.detentBottom) return { kind: 'detent', n };
-    if (y >= LEVER.top - 12 && y < LEVER.detentTop) return { kind: 'lever', n, value: leverValueAt(y) };
+    if (y >= LEVER.top - 14 && y < LEVER.detentTop) return { kind: 'lever', n, value: leverValueAt(y) };
   }
   return null;
 }
-export const leverValueAt = (y) => Math.min(1, Math.max(0, (LEVER.bottom - y) / (LEVER.bottom - LEVER.top)));
 
 /** The middle of a control, for tests that click with the mouse: controlPoint('button', 'HDG'). */
 export function controlPoint(kind, name) {
-  if (kind === 'selector') return at(MODE_ANGLES[name], SELECTOR.labelR);
-  if (kind === 'knob') return [KNOB.x + (name > 0 ? 16 : -16), KNOB.y];
-  if (kind === 'button') { const b = apBox(AP_NAMES.indexOf(name)); return [b.x + b.w / 2, b.y + b.h / 2]; }
+  if (kind === 'selector') return [SELECTOR.labelX, modeY(name)];
+  if (kind === 'knob') return [KNOB.x + (name > 0 ? 14 : -14), KNOB.y];
+  if (kind === 'button') { const b = name === 'AUTOPILOT' ? AUTOPILOT : apBox(AP_BUTTONS.indexOf(name)); return [b.x + b.w / 2, b.y + b.h / 2 + 6]; }
   if (kind === 'switch') { const b = swBox(name - 1); return [b.x + b.w / 2, b.y + b.h / 2]; }
   if (kind === 'gear') return [GEAR.x + GEAR.w / 2, name === 'up' ? GEAR.y + 25 : GEAR.y + GEAR.h - 25];
   if (kind === 'flaps') return [FLAPS.x + FLAPS.w / 2, name === 'up' ? FLAPS.y + 25 : FLAPS.y + FLAPS.h - 25];
@@ -178,14 +205,24 @@ export function controlPoint(kind, name) {
   if (kind === 'detent') return [leverX(name), (LEVER.detentTop + LEVER.detentBottom) / 2];
   if (kind === 'lever') return [leverX(name[0]), leverY(name[1])];                   // name = [lever, value]
   if (kind === 'annunciator') {
-    for (let r = 0; r < 2; r++) { const c = ANNUNCIATOR_ROWS[r].indexOf(name); if (c >= 0) return [ANN.x + c * (ANN.w + ANN.gap) + ANN.w / 2, ANN.y + r * (ANN.h + ANN.gap) + ANN.h / 2]; }
+    for (let r = 0; r < 2; r++) { const c = ANNUNCIATOR_ROWS[r].indexOf(name); if (c >= 0) { const b = annBox(r, c); return [b.x + b.w / 2, b.y + b.h / 2]; } }
   }
-  if (kind === 'gearLight') { const i = GEAR_LIGHTS.names.indexOf(name); return [GEAR_LIGHTS.x, GEAR_LIGHTS.ys[i]]; }
-  if (kind === 'apLight') { const b = apBox(AP_NAMES.indexOf(name)); return [b.x + b.w / 2, b.y + 10]; }
+  if (kind === 'gearLight') return GEAR_LIGHTS[name];
+  if (kind === 'apLight') { const b = name === 'AUTOPILOT' ? AUTOPILOT : apBox(AP_BUTTONS.indexOf(name)); return [b.x + b.w / 2, b.y + 8]; }
+  if (kind === 'switchKnob') { const b = swBox(name[0] - 1); return [b.x + b.w / 2, name[1] === 'up' ? b.y + 13 : b.y + b.h - 13]; }
+  if (kind === 'flapsPaddle') return [FLAPS.x + FLAPS.w / 2, name === 'up' ? FLAPS.y + 25 : name === 'down' ? FLAPS.y + FLAPS.h - 25 : FLAPS.y + FLAPS.h / 2];
   return null;
 }
 
-function label(ctx, text, x, y, align) { ctx.save(); ctx.textAlign = align; ctx.fillStyle = '#8b949e'; ctx.font = '700 11px system-ui'; ctx.fillText(text, x, y); ctx.restore(); }
+// An autopilot button: a cap with a light bar across its top edge that the computer switches.
+function apButton(ctx, b, name, pressed, lit) {
+  ctx.fillStyle = pressed ? '#3d444d' : C.part; roundRect(ctx, b.x, b.y, b.w, b.h, 5); ctx.fill();
+  ctx.strokeStyle = C.partEdge; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = lit ? '#6dff86' : '#1e3323'; roundRect(ctx, b.x + 6, b.y + 5, b.w - 12, 6, 3); ctx.fill();
+  ctx.fillStyle = C.text; ctx.font = '600 11px system-ui';
+  if (name === 'AUTOPILOT') { ctx.fillText('AUTO', b.x + b.w / 2, b.y + 25); ctx.fillText('PILOT', b.x + b.w / 2, b.y + 39); }
+  else ctx.fillText(name, b.x + b.w / 2, b.y + b.h / 2 + 5);
+}
 function circle(ctx, x, y, r, fill, stroke) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }

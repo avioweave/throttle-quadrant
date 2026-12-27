@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AvioWeave Throttle Quadrant demo</title>
+<meta name="description" content="Fly a tiny pretend airplane from a USB throttle quadrant in the browser (WebHID). Works without hardware too.">
 <link rel="stylesheet" href="demo/style.css">
 </head>
 <body>
 <header>
   <h1>AvioWeave Throttle Quadrant <small>demo</small></h1>
-  <p>A tiny pretend airplane, flown from a USB throttle quadrant (USB 294B:1901, works with the Honeycomb Bravo
-     Throttle Quadrant). The quadrant only reports its levers, buttons and switches and shows the lights this page
-     sends; the airplane lives in the page. Try it: switch 1 (BATTERY) up, then hold switch 3 (STARTER) up until the
-     engine runs, and watch the warning lights go out. Push lever 1 (throttle) forward, release switch 5 (PARKING
-     BRAKE), then raise the gear: red while it moves, dark when it is up.</p>
+  <p>A tiny pretend airplane, flown from a USB throttle quadrant (USB 294B:1901). The quadrant only reports its
+     levers, buttons and switches and shows the lights this page sends; the airplane lives in the page. No quadrant?
+     Use the picture below: click it and drag its levers.</p>
+  <p class="hint">Try it: switch 1 (BATTERY) up, then hold switch 3 (STARTER) up until the engine runs and the warning
+     lights go out (or click it up, wait, click it down). Push lever 1 (throttle) forward, flip switch 5 (PARKING BRAKE)
+     down, then raise the gear: red while it moves, dark when it is up.
+     <a href="https://github.com/lewismoten/avioweave-throttle-quadrant">Source and documentation</a></p>
 </header>
 
 <main>
@@ -33,8 +36,8 @@
   <section id="quadrantList"></section>
 
   <section id="previewBox" class="card">
-    <h3>Pretend quadrant <small>(click it: buttons, selector labels, knob halves, switches, gear, flaps, drag the levers, DETENT boxes, trim wheel)</small></h3>
-    <canvas id="preview" width="900" height="615"></canvas>
+    <h3>Pretend quadrant <small>(click the buttons, switches, gear, flaps, DETENT boxes, selector labels, knob halves and trim wheel; drag the levers)</small></h3>
+    <canvas id="preview" width="900" height="640"></canvas>
   </section>
 
   <section>
