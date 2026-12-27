@@ -160,6 +160,7 @@ Model HC003042 (printed on the unit), macOS + Chrome, plugged in through a USB-C
 | Part | Seen on a real quadrant |
 | --- | --- |
 | WebHID chooser and Connect | lists the quadrant (no driver needed) and opens it |
+| First report on open | sent at once: right after "quadrant 1 connected" the log listed every switch (7 LIGHT TEST down, 1-6 up), "gear lever down" and "selector → IAS" before anything was touched, so the picture starts with the real positions |
 | Annunciator lights | all 14 work |
 | Autopilot button lights | all 8 work |
 | Gear lights | work (green, red, off) |
@@ -206,10 +207,13 @@ Quit any simulator and Honeycomb software first, so nothing else drives the ligh
 
 1. Open the [live demo](https://lewismoten.github.io/avioweave-throttle-quadrant/) in Chrome, or serve the repo
    (`python3 -m http.server 8000`) and open `http://localhost:8000/`.
-2. Click **Connect quadrant**. The chooser should list the quadrant; pick it. A card appears, and the log shows a
-   line like `open: … reports: 48 buttons, 6 axes; light report 4 bytes`. Write down those numbers.
-3. Before touching anything: does the picture already show the selector, the gear lever and the seven switches in
-   the right places? (Tells us whether the quadrant sends a report as soon as it is opened.)
+2. Click **Connect quadrant**. The chooser should list the quadrant; pick it. A card appears, and the log shows
+   `quadrant 1 connected (…)` and a line like `quadrant 1: descriptor: 48 buttons, 6 axes (X Y Z Rx Ry Rz, 16 bits
+   each), input report id 0, 14 bytes, feature (light) report id 0, 4 bytes` (built from the browser's copy of the
+   device's description; nothing is sent to or read from the quadrant for it). Click **Copy report** on the card to
+   copy the device ids, that line, the held buttons, the axes and the log as plain text to paste into a message.
+3. Before touching anything: the picture should already show the selector, the gear lever and the seven switches in
+   the right places (seen on a real quadrant: it sends a report as soon as it is opened).
 4. Click **Light test**. All 8 autopilot lights, all 14 annunciator lights and the 3 gear lights (green) should
    light for 3 seconds, then go dark.
 5. Move levers 1 to 6, one at a time, all the way. The same lever should move in the picture, reading 100% when
@@ -226,7 +230,7 @@ Quit any simulator and Honeycomb software first, so nothing else drives the ligh
 10. Fly the pretend airplane: switch 1 (BATTERY) up lights LOW OIL PRESSURE, LOW VOLTS, VACUUM, LOW FUEL PRESSURE,
     MASTER CAUTION, PARKING BRAKE and three green gear lights; hold switch 3 (STARTER) up until the engine runs and
     those warnings go out; switch 5 down, gear lever up: gear lights red for 3 seconds, then dark.
-11. Reload the page: the quadrant should come back without a click. Then click **Disconnect & forget** and reload:
+11. Reload the page: the quadrant should come back without a click. Then click **Forget** on the card and reload:
     Connect is needed again.
 12. Click **Forget all quadrants**, reload, click **Use as game controller instead** and move a lever. A card
     marked "(game controller)" should appear; levers and autopilot buttons work, switches show unknown (expected).
@@ -378,7 +382,9 @@ quadrants.reconnect();                                // next visit: reopens all
 - Tables: `BUTTONS`, `HANDLE_BUTTONS` (handle button number → lever), `HANDLE_SLOT_BUTTON` (slot → button,
   seen on a real quadrant), `HANDLE_CONTACTS`, `GO_AROUND_BUTTONS` (any slot's button), `LIGHTS`, `ANNUNCIATORS`, `DEFAULT_LEVERS`.
 - Pure helpers: `buildLightReport`, `decodeLightReport`, `gearLights`, `decodeButtons`, `findMovedAxis` (protocol.js);
-  `inputLayout`, `decodeInputReport`, `featureLength` (hid-report.js); `gamepadFrame` (gamepad.js).
+  `inputLayout`, `decodeInputReport`, `featureLength`, `describeCollections` and `descriptorSummary` (what the
+  device's description declares, as data and as one plain line; hid-report.js); `gamepadFrame` (gamepad.js).
+- `quadrant.descriptor` / `quadrant.descriptorText`: that summary for an opened WebHID quadrant.
 
 ### Lever setup
 
@@ -529,11 +535,9 @@ feature report 0 (padding with zeros), and at least 4.
 ### Not confirmed yet (needs the real quadrant)
 
 - The real HID descriptor: how many buttons and axes it declares, their bit sizes, and the feature report length
-  (the demo log prints these on Connect). No public source gives it, so the mock's descriptor is made up (six
+  (the demo log prints them in one `descriptor:` line on Connect, and **Copy report** copies it). No public source gives it, so the mock's descriptor is made up (six
   12-bit axes in 16-bit fields, 48 one-bit buttons, a 4-byte feature report); the library does not depend on it.
 - Which axis each lever is, and whether forward reads high or low.
-- Whether the quadrant sends a report as soon as it is opened (if not, switch, gear and selector positions show
-  "?" until each is touched once).
 - What buttons 30 and 48 are, and what the third contact in slots 2-4 carries.
 - That the Gamepad API path sees the quadrant under the id `… (Vendor: 294b Product: 1901)` in Chrome.
 

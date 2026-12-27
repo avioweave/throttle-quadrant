@@ -97,6 +97,50 @@ export function decodeInputReport(layout, reportId, bytes) {
   return { buttons, axes };
 }
 
+/**
+ * What the device's own description declares, for testers: { buttons, axes: [{ name, bits }], inputReports:
+ * [{ id, bytes }], featureReports: [{ id, bytes }] }. Pure: reads WebHID's `collections` only (no device I/O).
+ * Byte counts are without the report id byte (WebHID hands it over separately).
+ */
+export function describeCollections(collections) {
+  const layout = inputLayout(collections), buttons = new Set(), axes = [];
+  for (const r of layout.values()) {
+    for (const f of r.fields) {
+      if (f.kind === 'button') buttons.add(f.number);
+      if (f.kind === 'buttonArray') for (let i = 0; i < f.count; i++) buttons.add(`array${f.offset}:${i}`);
+      if (f.kind === 'axis') axes.push({ name: f.name, bits: f.size });
+    }
+  }
+  const features = new Map();
+  const walk = (list) => {
+    for (const c of list || []) {
+      for (const r of c.featureReports || []) {
+        const id = r.reportId || 0;
+        features.set(id, (features.get(id) || 0) + (r.items || []).reduce((n, it) => n + (it.reportSize || 0) * (it.reportCount || 0), 0));
+      }
+      walk(c.children);
+    }
+  };
+  walk(collections);
+  return {
+    buttons: buttons.size, axes,
+    inputReports: [...layout].map(([id, r]) => ({ id, bytes: Math.ceil(r.bits / 8) })),
+    featureReports: [...features].map(([id, bits]) => ({ id, bytes: Math.ceil(bits / 8) })),
+  };
+}
+
+/** One plain line from describeCollections(): "descriptor: 48 buttons, 6 axes (X Y Z Rx Ry Rz, 16 bits each), ...". */
+export function descriptorSummary(d) {
+  if (!d.inputReports.length && !d.featureReports.length) return 'descriptor: none described by the browser';
+  const sizes = [...new Set(d.axes.map((a) => a.bits))];
+  const axes = d.axes.length
+    ? `${d.axes.length} axes (${d.axes.map((a) => a.name).join(' ')}, ${sizes.length === 1 ? `${sizes[0]} bits each` : d.axes.map((a) => `${a.name} ${a.bits}`).join(' / ') + ' bits'})`
+    : '0 axes';
+  const inputs = d.inputReports.map((r) => `input report id ${r.id}, ${r.bytes} bytes`).join('; ') || 'no input report';
+  const lights = d.featureReports.map((r) => `feature (light) report id ${r.id}, ${r.bytes} bytes`).join('; ') || 'no feature (light) report';
+  return `descriptor: ${d.buttons} buttons, ${axes}, ${inputs}, ${lights}`;
+}
+
 /** Bytes of the feature report with this id, from the descriptor (null if the browser does not say). */
 export function featureLength(collections, reportId = 0) {
   let bits = 0, found = false;

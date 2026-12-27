@@ -321,3 +321,18 @@ test('several quadrants, reconnect, unplug, forget', async () => {
   assert.equal(quadrants.quadrants.length, 0);
   assert.equal((await bus.hid.getDevices()).length, 0);
 });
+
+test('descriptor summary: built from collections only, logged on open, no device I/O for it', async () => {
+  const { describeCollections, descriptorSummary } = await import('../src/index.js');
+  const { bus, quadrants } = await setup();
+  const dev = bus.quadrants[0];
+  const d = describeCollections(dev.hidDevice.collections);
+  assert.equal(d.buttons, 48);
+  assert.equal(d.axes.length, 6);
+  assert.deepEqual(d.featureReports, [{ id: 0, bytes: 4 }]);
+  const line = descriptorSummary(d);
+  assert.match(line, /^descriptor: 48 buttons, 6 axes \(.+, \d+ bits each\), input report id \d+, \d+ bytes, feature \(light\) report id 0, 4 bytes$/);
+  const q = await quadrants.connect(); await settle();
+  assert.equal(q.descriptorText, line);
+  assert.equal(descriptorSummary(describeCollections([])), 'descriptor: none described by the browser');
+});

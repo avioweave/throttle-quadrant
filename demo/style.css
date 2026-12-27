@@ -77,3 +77,4 @@ a { color: #79c0ff; }
 .dock .legend { columns: 1; font-size: 12px; margin: 4px 0; }
 .handles summary { font-size: 13px; color: #8b949e; cursor: pointer; }
 .why { margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: #c9d1d9; }
+.qcard > button { font-size: 13px; padding: 3px 9px; }

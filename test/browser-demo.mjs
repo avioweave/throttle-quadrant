@@ -253,6 +253,13 @@ const c1 = '#quadrantList .card:nth-child(1) canvas';
 await wait(300);
 s = await page.evaluate(() => { const q = demo.quadrants.quadrants[0]; return { sel: q.state.selector, gear: q.state.gear, sw: q.state.switches }; });
 check('first report: selector ALT, gear down, every switch down', s.sel === 'ALT' && s.gear === 'down' && Object.values(s.sw).every((p) => p === 'down'), JSON.stringify(s));
+s = await page.evaluate(() => [...document.querySelectorAll('#log li')].map((li) => li.textContent).filter((t) => /descriptor:/.test(t)));
+check('Connect logs one plain descriptor line (buttons, axes, input report, light report)', s.length === 1 && /^quadrant 1: descriptor: 48 buttons, 6 axes \(.*bits each\), input report id \d+, \d+ bytes, feature \(light\) report id 0, 4 bytes$/.test(s[0]), JSON.stringify(s));
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url('')).origin }).catch(() => {});
+await page.click('#quadrantList .card .copyReport');
+await wait(300);
+s = await page.evaluate(async () => ({ text: demo.quadrants.quadrants[0].userData.lastReport, clip: await navigator.clipboard.readText().catch(() => null), log: document.querySelector('#log li').textContent }));
+check('Copy report: copies device, descriptor line, held buttons, axes and the log', /^AvioWeave Throttle Quadrant demo report/.test(s.text) && /USB 294b:1901/.test(s.text) && /\ndescriptor: 48 buttons/.test(s.text) && /\nbuttons held: /.test(s.text) && /\nlog \(newest first\):/.test(s.text) && (s.clip === null || s.clip === s.text) && /report copied/.test(s.log), JSON.stringify({ ...s, text: s.text?.slice(0, 200) }));
 await click(c1, 'switch', 1); await click(c1, 'switch', 6);
 await wait(400);
 s = await page.evaluate(() => ({ mock: demo.bus.quadrants[0].lights, raw: document.querySelector('#quadrantList .raw').textContent }));
@@ -287,7 +294,7 @@ s = await page.evaluate(() => demo.bus.quadrants[0].lights);
 check('after the Light test the airplane\'s lights come back (DOOR on, ENGINE FIRE off)', s.DOOR && !s.ENGINE_FIRE, JSON.stringify(s));
 await page.click('#quadrantList .card .forget');
 await wait(300);
-check('Disconnect & forget removes the card and brings back the preview', await page.evaluate(() => document.querySelectorAll('#quadrantList .card').length === 0 && !document.getElementById('previewBox').hidden));
+check('Forget removes the card and brings back the preview', await page.evaluate(() => document.querySelectorAll('#quadrantList .card').length === 0 && !document.getElementById('previewBox').hidden));
 
 // ---- 3. ?mock=1&quadrants=2: two quadrants, each with its own Light test
 await page.goto(url('?mock=1&quadrants=2'));

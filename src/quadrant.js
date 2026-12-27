@@ -26,7 +26,7 @@ import {
   BUTTONS, LEVERS, SWITCHES, LIGHTS, LIGHT_BYTES, DEFAULT_LEVERS, BUTTON_BY_ID, BUTTON_BY_NUMBER,
   decodeButtons, buildLightReport, decodeLightReport, gearLights, findMovedAxis,
 } from './protocol.js';
-import { inputLayout, decodeInputReport, featureLength } from './hid-report.js';
+import { inputLayout, decodeInputReport, featureLength, describeCollections, descriptorSummary } from './hid-report.js';
 
 // identify() lights everything except the red gear lights: red + green together makes amber, which one source
 // warns might not be good for the lights.
@@ -69,6 +69,9 @@ export class ThrottleQuadrant extends EventTarget {
       throw new Error(`Could not open the quadrant (${e.message}). Quit any other program that uses it, unplug it, plug it back in and try again.`);
     }
     this.layout = inputLayout(this.hidDevice.collections);
+    // what the device's own description declares, as one plain line for testers (from collections only: no I/O)
+    this.descriptor = describeCollections(this.hidDevice.collections);
+    this.descriptorText = descriptorSummary(this.descriptor);
     this.featureBytes = featureLength(this.hidDevice.collections, 0) || LIGHT_BYTES;
     this.hidDevice.addEventListener('inputreport', this._onReport);
     const counts = [...this.layout.values()].map((r) => `${r.fields.filter((f) => f.kind !== 'axis').length} buttons, ${r.fields.filter((f) => f.kind === 'axis').length} axes`);

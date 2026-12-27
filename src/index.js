@@ -6,7 +6,7 @@ export const VERSION = '0.2.0';
 export { ThrottleQuadrants, FILTERS } from './quadrants.js';
 export { ThrottleQuadrant } from './quadrant.js';
 export { createMockQuadrants } from './mock.js';
-export { inputLayout, decodeInputReport, readBits, featureLength } from './hid-report.js';
+export { inputLayout, decodeInputReport, readBits, featureLength, describeCollections, descriptorSummary } from './hid-report.js';
 export { GAMEPAD_AXES, isQuadrantGamepad, gamepadFrame } from './gamepad.js';
 export {
   VENDOR_ID, PRODUCT_ID, OLD_VENDOR_ID, OLD_PRODUCT_ID, BUTTONS, BUTTON_BY_ID, BUTTON_BY_NUMBER, AP_BUTTONS,

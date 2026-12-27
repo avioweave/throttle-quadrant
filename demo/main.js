@@ -302,13 +302,15 @@ quadrants.addEventListener('connect', (e) => {
   const card = document.createElement('div');
   card.className = 'card qcard';                  // qcard: a connected quadrant, a little less room for its picture
   card.innerHTML = `<h3></h3> <button type="button" class="identify" title="Turns every light on this quadrant on for 3 seconds, to see which one it is">Light test</button>
-    <button type="button" class="forget" title="Disconnect this quadrant and make the browser forget it">Disconnect &amp; forget</button>
+    <button type="button" class="forget" title="Disconnect this quadrant and make the browser forget it">Forget</button>
+    <button type="button" class="copyReport" title="Copy a plain-text report (device, descriptor, held buttons, axes, the log) to paste into a message">Copy report</button>
     <canvas class="pic" width="${PICTURE_W}" height="${PICTURE_H}"></canvas><div class="others"></div><p class="hint"></p><p class="raw"></p><details class="levers"></details>`;
   card.querySelector('h3').textContent = `Throttle quadrant “${q.id}”${mock ? ' (pretend)' : ''}`;
   card.querySelector('.hint').textContent = mock && !actLikeReal
     ? 'Click and drag the picture: it moves this pretend quadrant\'s controls.'
     : 'Click and drag the picture to fly without touching the quadrant; moving a real control takes over again.';
   card.querySelector('.identify').onclick = () => q.identify();
+  card.querySelector('.copyReport').onclick = () => copyReport(q, card.querySelector('.copyReport'));
   card.querySelector('.identify').hidden = !q.canLight;
   card.querySelector('.forget').onclick = () => (q.source === 'hid' ? quadrants.forget(q) : q.close()).catch((err) => log('⚠ ' + err.message));
   q.userData.card = card;
@@ -320,6 +322,8 @@ quadrants.addEventListener('connect', (e) => {
   leverSetup(q, card.querySelector('.levers'));
   $('quadrantList').append(card);
   log(`${q.id} connected (${q.source === 'hid' ? 'WebHID: buttons, switches, levers and lights' : 'game controller: levers and buttons 1-32, no lights'})`);
+  // what the device describes itself as (read from the browser's copy of the descriptor: nothing is sent or read)
+  if (q.descriptorText) log(`${q.id}: ${q.descriptorText}`);
 });
 quadrants.addEventListener('disconnect', (e) => {
   e.detail.quadrant.userData.card?.remove();
@@ -439,6 +443,39 @@ function tick() {
 setInterval(tick, 100);
 tick();
 
+// ---------------------------------------------------------------- Copy report (for testers to paste)
+function reportText(q) {
+  const d = q.hidDevice, hex = (n) => (n ?? 0).toString(16).padStart(4, '0');
+  return [
+    'AvioWeave Throttle Quadrant demo report',
+    `page: ${location.href}`,
+    `browser: ${navigator.userAgent}`,
+    `quadrant: ${q.id}, ${q.source === 'hid' ? 'WebHID' : 'game controller'}${d ? `, "${d.productName || ''}" USB ${hex(d.vendorId)}:${hex(d.productId)}` : ''}`,
+    q.descriptorText || 'descriptor: (not available on this path)',
+    `buttons held: ${[...q.state.pressed].sort((a, b) => a - b).join(', ') || 'none'}`,
+    `axes: ${Object.entries(q.state.axes).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ') || '(none yet)'}`,
+    `levers: ${Object.entries(q.state.levers).map(([n, v]) => `${n}=${v === null ? '?' : v.toFixed(3)}`).join(' ')}`,
+    `clicks counted: knob INC ${q.pulses.KNOB_UP}, DEC ${q.pulses.KNOB_DOWN}; trim up ${q.pulses.TRIM_UP}, down ${q.pulses.TRIM_DOWN}`,
+    'log (newest first):',
+    ...[...$('log').children].map((li) => '  ' + li.textContent),
+  ].join('\n');
+}
+async function copyReport(q, button) {
+  const text = reportText(q);
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    // older or locked-down browsers: select a hidden text box and copy that
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.append(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+  }
+  q.userData.lastReport = text;
+  button.textContent = ok ? 'Copied' : 'Copy failed';
+  setTimeout(() => { button.textContent = 'Copy report'; }, 1500);
+  log(ok ? `${q.id}: report copied (${text.split('\n').length} lines); paste it into a message` : `${q.id}: could not copy the report`);
+}
+
 function log(text) {
   const logList = $('log');
   const li = document.createElement('li'); li.textContent = text;
@@ -447,4 +484,4 @@ function log(text) {
 }
 
 // for tests and the browser console
-window.demo = { plane, quadrants, bus, preview, previewBus, tick, viewState, view3d, partItems, get goAroundButtons() { return goAroundButtons; } };
+window.demo = { reportText, plane, quadrants, bus, preview, previewBus, tick, viewState, view3d, partItems, get goAroundButtons() { return goAroundButtons; } };
