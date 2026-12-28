@@ -16,6 +16,8 @@ import { buildTatting } from './models/tatting/tatting.js';
 import { TATTING_PAINT } from './models/tatting/paint.js';
 import { buildSkein } from './models/skein/skein.js';
 import { SKEIN_PAINT } from './models/skein/paint.js';
+import { buildDarner } from './models/darner/darner.js';
+import { DARNER_PAINT } from './models/darner/paint.js';
 
 import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
 export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, ATLASES as LIVERY_ATLASES, atlasFor, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
@@ -25,7 +27,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -90,6 +92,16 @@ export const MODELS = {
     paint: SKEIN_PAINT,
     build: buildSkein,
   },
+  darner: {
+    name: 'Darner',
+    kind: 'blimp',
+    aircraftType: null,   // (0.8.0) AvioWeave Fleet blimp liveries are not mapped onto Darner yet
+    modes: MODES,
+    walkable: true,       // the gondola has a walk space (walkSpace(), walkers, sit / stand, eyeMatrix)
+    description: 'A generic small passenger blimp: a 52 m envelope of about 4,100 m3, four fins with rudders and elevators, two ducted propellers and a gondola for a pilot, a copilot and six passengers that you can walk around in.',
+    paint: DARNER_PAINT,
+    build: buildDarner,
+  },
 };
 
 /**
@@ -108,7 +120,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle, buildWhorl, buildBobbin, buildTatting, buildSkein };
+export { buildNeedle, buildWhorl, buildBobbin, buildTatting, buildSkein, buildDarner };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -143,3 +155,9 @@ export { SKEIN_PAINT, SKEIN_PRESETS, ENVELOPE_PATTERNS, CROWN_PATTERNS, envelope
 export { normSkeinState, restSkein, stepSkein, stepFlight, restFlight, sightseeing, flightPhase, FLIGHT as SKEIN_FLIGHT } from './models/skein/state.js';
 export { drawEnvelope, SKEIN_LOD_DISTANCES } from './models/skein/skein.js';
 export { ENVELOPE, BASKET, envelopeVolume } from './models/skein/shape.js';   // foot takeoff and landing (0.6.8)
+export { DARNER_PAINT, DARNER_PRESETS, ENVELOPE_PATTERNS as DARNER_PATTERNS, FIN_PATTERNS, envelopePaintAt as darnerPaintAt } from './models/darner/paint.js';
+export { normDarnerState, restDarner, stepDarner, stepFlight as stepBlimpFlight, restFlight as restBlimpFlight, cruise, flightPhase as blimpPhase, FLIGHT as DARNER_FLIGHT, LIMITS as DARNER_LIMITS } from './models/darner/state.js';
+export { drawEnvelope as drawBlimpEnvelope, DARNER_LOD_DISTANCES, BOARDING_SPOT } from './models/darner/darner.js';
+export { ENVELOPE as DARNER_ENVELOPE, GONDOLA, SEATS as DARNER_SEATS, walkSpaceDef as darnerWalkSpace, envelopeVolume as blimpVolume } from './models/darner/shape.js';
+// the walk system any walkable model shares (0.8.0)
+export { WALKER, OPEN_ENOUGH, makeSpace, setDoor, setFlag, allowed, floorAt, standAt, newWalker, stepWalker, seatList, sit, stand, eyeOf, fromJSON as walkerFromJSON } from './common/walk/walk.js';

@@ -25,14 +25,13 @@ dependency: you bring your own copy).
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.5.0) |
 | `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Two more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, and the cart alone. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
 | `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores with load tapes, a crown with a parachute vent, two turning vents, a skirt, cables to a double burner with flames and blue pilot lights, a wicker basket with a padded rim, fuel tanks, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0) |
+| `darner` | **Darner** | A generic small passenger blimp: an envelope 52 m long and 12.8 m across (about 4,050 m³ of helium) with nose battens and a mooring cone, four fins in a + with rudders and elevators, two five-blade ducted propellers on outriggers, a landing wheel, nav lights, beacons and strobes, and a gondola for a pilot, a copilot and six passengers with windows, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
 
 Not built yet; all working names and generic designs. Each name comes from sewing, spinning or weaving.
 
-- **Darner** (next): a blimp. A darner is a darning egg, the smooth egg-shaped form you stretch a sock over to
-  mend it.
 - **Spool**: a private jet. A spool holds thread wound tight for speed at the machine.
 - **Thimble**: a light experimental airplane. A thimble is the small cap that protects the finger that pushes the needle.
 - **Bodkin**: a fighter jet. A bodkin is a blunt, heavy needle for threading tape through a channel.
@@ -310,6 +309,90 @@ corner; people stay inside the basket walls and under the burner at every crew s
 sightseeing to 60 m never climbs faster than 1.6 m/s and holds within 8 m. A skein is a loosely coiled length of yarn,
 as round and soft as an envelope.
 
+## Darner, the blimp
+
+```js
+import { buildDarner, stepBlimpFlight, restBlimpFlight, cruise } from '@lewismoten/avioweave-hangar';
+const blimp = buildDarner({ registration: 'N47AW', passengers: 2 });   // the landing wheel on y = 0
+scene.add(blimp.group);
+let sim = restBlimpFlight();                               // your own flight model, or this small one
+function frame(dt) {
+  const input = cruise(sim, 80);                           // climb to 80 m, hold it, fly a slow circle
+  sim = stepBlimpFlight(sim, input, dt);
+  blimp.group.position.set(sim.x, sim.altitude, sim.z);
+  blimp.update({ ...input, yaw: sim.yaw, door: 0, onGround: sim.altitude <= 0.05, lights: { nav: true, beacon: true }, blink: true }, dt);
+}
+```
+
+| Field | Range | Default | Notes |
+| --- | --- | --- | --- |
+| `rpm` | 0..1 or true/false | 0 | The two ducted propellers (0 stopped, 1 full power); they blur into a disc at speed. |
+| `rudder` | -1..1 | 0 | The rudders on the top and bottom fins (+ right), up to 25 degrees. |
+| `elevator` | -1..1 | 0 | The elevators on the side fins (+ trailing edge up: nose up), up to 25 degrees. |
+| `door` | 0..1 | 0 | The gondola door on the right, hinged at its front edge; it swings out 100 degrees and a step folds down. |
+| `yaw` | degrees | 0 | The heading it is drawn at (your flight model owns this). |
+| `onGround` | true/false | true | Parked: the ground round the blimp is walkable and people can step out of the open door. |
+| `lights` | `{ nav, beacon, strobe, cabin }` | off | Red and green nav lights on the outer sides of the ducts and a white one on the tail; red beacons on top of the envelope and under the gondola; white strobes on the side fin tips; the cabin light. |
+| `blink`, `instant` | | | As for Needle. |
+
+**Flight model (state.js).** `stepBlimpFlight(sim, { rpm, elevator, rudder }, dt)` turns propeller power into
+airspeed (up to 15 m/s, about 30 knots; small blimps cruise at 25 to 35 knots), the elevators into a climb or descent
+(at most 4 m/s) and the rudders into a turn that is faster at speed. `cruise(sim, target)` climbs to `target` meters,
+holds it and flies a slow circle; with `target` 0 it descends at about 1 m/s, lands and stops the propellers.
+`blimpPhase(sim, target, wasAirborne)` names it (`ground`, `climbing`, `cruising`, `descending`, `landed`).
+
+### Walking inside (the walk system)
+
+Darner is the first model with a walkable inside. The walking itself is a small shared module,
+`src/common/walk/walk.js`, so later models (and passengers, and other players once multiplayer comes) use the same
+rules. It is plain data and math: everything is JSON.
+
+- A **walk space** is `{ floors, solids, doors, seats, flags }` in the vehicle's own frame (meters; yaw 0 faces the
+  nose). Floors are rectangles at a height where feet can go (a floor can require an open door or a flag such as
+  `ground`); solids and shut doors are boxes you bump into; a step up of up to 45 cm is fine, a bigger drop or rise
+  is a wall.
+- A **walker** is `{ id, position, yaw, pitch, seat }`. `stepWalker(space, walker, { forward, strafe, turn, look }, dt,
+  others)` walks it (sliding along walls, never through them, never into another walker); `sit` takes the nearest
+  free seat in reach (or the one you name), `stand` gets up into the aisle; `eyeOf` is where a first-person camera
+  goes.
+- **Seats** are data: `{ id, role: 'pilot' | 'copilot' | 'passenger', pose, at, yaw, standAt }`, and `seatList` adds
+  `occupied` (the walker's id or null).
+
+On the model: `blimp.walkSpace()` (the door as it stands, `ground` from `onGround`), `blimp.seats()`,
+`blimp.walkers` / `setWalkers(list)` (save and load, or another player's state), `addWalker(id)` (boards in the
+aisle by the door), `walk(id, input, dt)`, `sit(id, seatId?)`, `stand(id)`, `removeWalker(id)`, `setViewer(id)` (that
+walker isn't drawn, so the camera isn't inside a head) and `eyeMatrix(id)` (a world camera matrix that rides with the
+blimp: sit in a passenger seat during a flight to ride along). Everyone aboard is drawn as a simple figure at high
+detail. `pilot: false` leaves the pilot seat empty; `passengers` (0..6) fills passenger seats. The inside (seats,
+panel, elevator wheel, pedals, cabinet, cabin light) is built at high detail only; medium shows a dark cabin behind
+tinted glass and low shows opaque tinted glass. Multiplayer itself (sending walkers between players) is planned, not
+built.
+
+**In the demo:** **Walk inside** (or I) puts the camera at your eyes in the aisle; ↑ ↓ walk, ← → turn, Z X step
+sideways, drag to look round, E sits down in the nearest seat or stands up, D opens the door (on the ground you can
+walk out, down the step and back in), C changes the number of passengers. **Take off** with you seated is the ride-along
+view. **Show systems** draws the walk space in the gondola: green where feet can go, orange boxes you bump into.
+
+| Level | Triangles | Draw calls | What it has |
+| --- | --- | --- | --- |
+| `high` | 11,016 | 81 | The inside of the gondola and the people aboard, 40 x 56 envelope, nose battens, duct stators, five-blade propellers. |
+| `medium` | 4,866 | 44 | A dark cabin behind tinted glass, 24 x 30 envelope, still parts merged. From 110 m. |
+| `low` | 2,006 | 31 | Opaque tinted windows, 12 x 14 envelope, three-blade propellers, no battens. From 280 m. |
+| `far` | 1,534 | 28 | The low level clustered on 50 cm. From 650 m. |
+| `dot` | 60 | 1 | Two six-sided drums and the gondola, in the blimp's colors. From 1,400 m. |
+
+**How it was checked (test/darner.test.mjs, test/walk.test.mjs, test/browser-darner.mjs).** The envelope's volume
+from its profile is 4,052 m³ with a length-to-width ratio of 4.1 (real blimps are about 4); the gondola has 2.0 m
+headroom and its roof sits 15 to 60 cm under the envelope along its whole length; the bottom fin is more than 1.5 m
+over the ground; the propeller tips are 8 cm inside the ducts and the open door clears the right duct. The rudders
+and elevators are checked to move their trailing edges the right way. Walls are at least 7 cm thick with a separate
+inside face, every window pane sits in its opening, every seat and the walk floor are inside the walls, and the walk
+door matches the door opening. The walk tests walk into walls, tables, doors and other people, sit in every seat,
+leave by the door only when parked with it open, and round-trip walkers through JSON. In the browser: walking stops at
+the walls, the door lets you out and back in, the shell has no holes (no background pixels with the glass made
+opaque), sitting in a passenger seat rides along at 80 m, and nothing scrolls or covers the view. A darner is a
+darning egg, the smooth egg-shaped form you stretch a sock over to mend it.
+
 ## Needle: how believable it is
 
 Lewis asked whether Needle would fly. Its proportions sit in the normal light-single range (span 10 m, aspect ratio
@@ -467,10 +550,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.7.0
+npm install three github:lewismoten/avioweave-hangar#v0.8.0
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.7.0"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.8.0"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -690,6 +773,10 @@ the shared powerplant module (`engine: 'trike'`) and the foot-launch cycle reuse
 **0.7.0 Skein.** The hot-air balloon (its own section near the top), a flight model with a sightseeing autopilot,
 and Fleet balloon liveries (mask atlases per aircraft type: `LIVERY_ATLASES`, `atlasFor(type)`).
 
+**0.8.0 Darner.** The blimp (its own section near the top) with a walkable gondola, and the shared walk system
+(`src/common/walk/walk.js`: walk spaces, walkers, doors, seats, all JSON). Fleet blimp liveries are not mapped onto
+Darner yet.
+
 ### Surface detail (0.6.3)
 
 A close-up layer over the paint, separate from it, so any scheme or livery looks painted onto real panels
@@ -908,13 +995,14 @@ fails if the copy ever differs from the installed package. To update a demo: bum
 ## Tests
 
 ```sh
-npm test                                     # unit tests: paint, tail numbers, state, flash rates, boots, keys, seats, propeller, Whorl, Bobbin
+npm test                                     # unit tests: paint, tail numbers, state, flash rates, boots, keys, seats, propeller, every model, the walk system
 python3 -m http.server 18761 &
 NODE_PATH=/path/to/node_modules node test/browser-demo.mjs http://127.0.0.1:18761/ shots/
 NODE_PATH=/path/to/node_modules node test/browser-models.mjs http://127.0.0.1:18761/ shots/   # Whorl and Bobbin
 NODE_PATH=/path/to/node_modules node test/browser-livery.mjs http://127.0.0.1:18761/ shots/   # mask liveries on Needle
 NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder] shots/       # picker + gallery link
 NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:8080/ shots/    # Needle 0.6.1 review checks
+NODE_PATH=/path/to/node_modules node test/browser-darner.mjs http://127.0.0.1:18761/ shots/   # Darner: walking inside, the door, riding along
 ```
 
 test/browser-liveries.mjs runs its own server that mimics `lewismoten.github.io`: this repo at `/avioweave-hangar/`
@@ -965,6 +1053,10 @@ runs in node with three.js (`npm install` brings it in as a development dependen
   (https://www.ecfr.gov/current/title-14/section-25.1401) and govinfo.gov's 2014 edition of part 23.
 - How pneumatic de-ice boots and heated pitot tubes work: the FAA's public Pilot's Handbook of Aeronautical
   Knowledge (FAA-H-8083-25), chapter on aircraft systems (ice control).
+- Blimp layout and numbers (a length about four times the width, a + or X tail with rudders and elevators, ducted
+  propellers on outriggers, a gondola under the envelope, cruise at 25 to 35 knots): general public descriptions of
+  non-rigid airships, including the FAA's Airship Design Criteria (FAA-P-8110-2). Darner's shape and layout are its
+  own.
 - The body's cross-section is a superellipse (a rounded square between a circle and a box); its outline along the
   length is a Catmull-Rom spline through eleven made-up stations.
 
