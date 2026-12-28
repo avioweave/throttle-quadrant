@@ -29,7 +29,7 @@ export function createView3d(figure, { livery = {} } = {}) {
   scene.add(hemi, sun, fill);
 
   // the most detailed level, always; the orange trim tab as before
-  const plane = buildRetractablePlane({ ...livery, level: 'high', trimTabColor: 0xff9f1c });
+  const plane = buildRetractablePlane({ ...livery, level: 'high', mode: 'demo', trimTabColor: 0xff9f1c });   // demo mode: teaching glows
   scene.add(plane.group);
   // the pretend airplane counts flap notches (0..3 = 0, 10, 20, 30 degrees) and trim clicks (2 degrees of tab each,
   // up to 20); the model takes flaps 0..1 (1 = 30 degrees) and trim -1..1 (1 = 20 degrees of tab)

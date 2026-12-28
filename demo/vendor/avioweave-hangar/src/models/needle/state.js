@@ -1,13 +1,16 @@
-// state.js - what Needle's update(state, dt) accepts, cleaned up and clamped, and how the moving parts travel toward
-// what was asked. Pure math: no three.js, no page, so it is unit tested on its own.
+// state.js - what Needle's update(state, dt) accepts, cleaned up and clamped, how the moving parts travel toward what
+// was asked, the two visual modes, the light flash timing and the de-ice boot cycle. Pure math: no three.js, no page,
+// so it is unit tested on its own.
 //
 //   state = {
 //     gear:     { nose, left, right }   1 = down and locked, 0 = up (in between = moving); default all down
 //     rpm:      propeller turns a minute (0 = stopped; above ~300 the blades blur into a disc)
 //     lights:   { nav, beacon, strobe, taxi, landing, panel }   true / false
-//     blink:    true = the beacon and strobes flash like real ones; false (default) = they glow steadily
+//     blink:    true = the beacon and strobes flash at real rates (FLASH below); false (default) = steady glow
 //     avionics: true = the radios' red displays glow in the cabin
-//     pitotHeat, deIce: true / false
+//     pitotHeat: true / false (a real heated pitot tube shows nothing; only demo mode draws a glow)
+//     deIce:    true = the rubber boots on the wing and tail leading edges inflate and deflate in a cycle
+//     propHeat: true = the propeller's electric de-ice heaters are on (nothing to see, state only)
 //     cowlOpen: 0 closed .. 1 open (a boolean works too)
 //     cabinBright: scales the cabin lights (e.g. 2 in daylight), default 1
 //     controls: { aileron, elevator, rudder }   -1 .. 1: aileron + = roll right, elevator + = nose up (stick back),
@@ -23,8 +26,17 @@ const unit = (x, fallback = 0) => clamp(num(x, fallback));
 const signed = (x) => clamp(num(x, 0), -1, 1);
 
 // How far each part can move, in degrees, and how fast it travels (fraction of full travel per second).
-export const LIMITS = { flapDeg: 30, aileronDeg: 18, elevatorDeg: 22, rudderDeg: 25, trimTabDeg: 20, doorDeg: 68, cowlDeg: 34 };
+// trimElevatorDeg: how far the elevator itself settles when trimmed all the way (the tab holds it there).
+export const LIMITS = { flapDeg: 30, aileronDeg: 18, elevatorDeg: 22, rudderDeg: 25, trimTabDeg: 20, trimElevatorDeg: 5, doorDeg: 68, cowlDeg: 34 };
 export const RATES = { cowl: 2, flaps: 1 / 3, controls: 3, trim: 1.5, doors: 0.9 };
+
+// The two visual modes every hangar model has.
+//   sim:  realistic only (what you would see on the real airplane)
+//   demo: extra visuals that help explain it: pitot heat glows, de-ice glows blue, the trim tab and control surfaces
+//         swing DEMO_SWING times further so the motion is easy to see, and a part that just changed is outlined
+export const MODES = ['sim', 'demo'];
+export const normMode = (m) => (MODES.includes(m) ? m : 'sim');
+export const DEMO_SWING = 1.5;
 
 export const LIGHT_NAMES = ['nav', 'beacon', 'strobe', 'taxi', 'landing', 'panel'];
 
@@ -46,7 +58,7 @@ export function normState(s = {}) {
     rpm: Math.max(0, num(s.rpm, 0)),
     lights: Object.fromEntries(LIGHT_NAMES.map((k) => [k, !!L[k]])),
     blink: !!s.blink,
-    avionics: !!s.avionics, pitotHeat: !!s.pitotHeat, deIce: !!s.deIce,
+    avionics: !!s.avionics, pitotHeat: !!s.pitotHeat, deIce: !!s.deIce, propHeat: !!s.propHeat,
     cowlOpen: unit(s.cowlOpen),
     cabinBright: Math.max(0, num(s.cabinBright, 1)),
     controls: { aileron: signed(c.aileron), elevator: signed(c.elevator), rudder: signed(c.rudder) },
@@ -77,12 +89,54 @@ export function stepMotion(m, n, dt) {
 }
 
 /**
- * Is a flashing light lit at time t (seconds)? beacon: one 0.25 s red flash a second (like a rotating beacon seen
- * from one side); strobe: two quick white flashes every 1.2 s. Steady when blink is off.
+ * Surface angles in degrees from a motion record. The elevator settles a little toward the trim (nose-up trim lifts
+ * its trailing edge) and the tab moves the other way. Demo mode swings the trim tab and control surfaces DEMO_SWING
+ * times further so the motion is easy to see; sim mode shows the real angles. Flaps are never exaggerated.
  */
+export function surfaceAngles(m, mode = 'sim') {
+  const k = mode === 'demo' ? DEMO_SWING : 1;
+  const elevator = clamp(m.elevator * LIMITS.elevatorDeg + m.trim * LIMITS.trimElevatorDeg, -LIMITS.elevatorDeg, LIMITS.elevatorDeg);
+  return {
+    aileron: m.aileron * LIMITS.aileronDeg * k,
+    elevator: elevator * k,
+    rudder: m.rudder * LIMITS.rudderDeg * k,
+    tab: m.trim * LIMITS.trimTabDeg * k,
+    flaps: m.flaps * LIMITS.flapDeg,
+  };
+}
+
+// ------------------------------------------------------------------ light flashes
+// US certification rules ask an airplane's anticollision lights (the red beacon and the white strobes) to flash
+// 40 to 100 times a minute (14 CFR 23.1401(c) as it read before 2017; 14 CFR 25.1401(c) today). Picked here:
+//   beacon: one red flash every 1.2 s = 50 a minute (a rotating beacon seen from one side looks like this)
+//   strobe: a white double flash every 1.0 s = 60 a minute (two 50 ms flashes 130 ms apart)
+export const FLASH = {
+  beacon: { period: 1.2, flashes: [[0, 0.2]] },
+  strobe: { period: 1.0, flashes: [[0, 0.05], [0.13, 0.18]] },
+};
+/** Flash cycles a minute of a light kind. */
+export const flashesPerMinute = (kind) => 60 / FLASH[kind].period;
+
+/** Is a flashing light lit at time t (seconds)? Steady (always true) when blink is off, and for other kinds. */
 export function flashOn(kind, t, blink = true) {
-  if (!blink) return true;
-  if (kind === 'beacon') return ((t % 1) + 1) % 1 < 0.25;
-  if (kind === 'strobe') { const p = ((t % 1.2) + 1.2) % 1.2; return p < 0.06 || (p > 0.16 && p < 0.22); }
-  return true;
+  const f = FLASH[kind];
+  if (!blink || !f) return true;
+  const p = ((t % f.period) + f.period) % f.period;
+  return f.flashes.some(([a, b]) => p >= a && p < b);
+}
+
+// ------------------------------------------------------------------ de-ice boots
+// Pneumatic de-ice boots: rubber strips on the leading edges with tubes inside. Air pumped into the tubes swells them
+// for a few seconds and cracks the ice off, then they are sucked flat again. Real systems wait a minute or more
+// between cycles; the model repeats every BOOT_CYCLE.period seconds so you can watch it.
+export const BOOT_CYCLE = { period: 6, rise: 0.4, hold: 1.6, fall: 0.4 };
+const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+/** How swollen the boots are, 0 flat .. 1 fully inflated, `t` seconds after de-ice was switched on. */
+export function bootInflation(t) {
+  if (!(t >= 0)) return 0;
+  const { period, rise, hold, fall } = BOOT_CYCLE, p = t % period;
+  if (p < rise) return ease(p / rise);
+  if (p < rise + hold) return 1;
+  if (p < rise + hold + fall) return 1 - ease((p - rise - hold) / fall);
+  return 0;
 }

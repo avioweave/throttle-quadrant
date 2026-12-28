@@ -2,7 +2,7 @@
 // seats and a rear bench, the instrument panel with its radio stack, a glareshield, two control wheels ("yokes"),
 // and two cabin lights (PANEL = warm white flood, AVIONICS = red glow from the radio displays).
 import * as THREE from 'three';
-import { CABIN, bodyPoint, lerp, loft } from './shape.js';
+import { CABIN, bodyPoint, lerp, loft, insideHull } from './shape.js';
 import { panelFaceTexture, radioTexture, glowSprite } from './textures.js';
 
 // Two small point lights that only the cabin's materials receive: added to the emitted light, so no shadows are
@@ -41,18 +41,7 @@ export function buildCabin(mesh, std0) {
   const floorY = 0.98;
   box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, std(0x3d3a35, { roughness: 0.95 }), 0, floorY, (CABIN.za + CABIN.zb) / 2, group, 'cabin-floor');
   // seats: light tan, so they catch the cabin lights
-  const seatMat = std(0xe0cba6, { roughness: 0.5 }), trim = std(0x8a7a64, { roughness: 0.6 });
-  const seat = (x, z, w, backH, name) => {
-    const s = new THREE.Group(); s.name = name; s.position.set(x, 0, z); group.add(s);
-    box(w, 0.13, 0.46, seatMat, 0, floorY + 0.26, 0, s);
-    box(w * 0.8, 0.2, 0.3, trim, 0, floorY + 0.1, 0, s);
-    const back = new THREE.Group(); back.position.set(0, floorY + 0.3, 0.24); back.rotation.x = 0.2; s.add(back);   // leans back
-    box(w, backH, 0.1, seatMat, 0, backH / 2, 0, back);
-    if (backH > 0.45) box(w * 0.62, 0.15, 0.09, seatMat, 0, backH + 0.09, 0, back);   // headrest
-    return s;
-  };
-  seat(-0.25, -1.08, 0.38, 0.5, 'seat-left'); seat(0.25, -1.08, 0.38, 0.5, 'seat-right');
-  seat(0, -0.28, 0.86, 0.36, 'rear-bench');
+  group.add(buildSeats(std(0xe0cba6, { roughness: 0.5 }), std(0x8a7a64, { roughness: 0.6 }), floorY));
   // instrument panel (faces back toward the seats), radio stack in its middle, glareshield on top
   const [faceTex, faceGlow] = panelFaceTexture(), [radioTex, radioGlow] = radioTexture();
   const PZ = -1.93, panelMat = std(0xffffff, { map: faceTex, emissiveMap: faceGlow, emissive: 0x000000, roughness: 0.7 });
@@ -66,7 +55,7 @@ export function buildCabin(mesh, std0) {
   box(0.5, 0.012, 0.012, lipMat, 0.06, 1.575, PZ + 0.19, group, 'glareshield-lip');
   // control wheels ("yokes")
   const yokeMat = std(0x1f2226, { roughness: 0.6 });
-  for (const x of [-0.25, 0.25]) {
+  for (const x of [-0.21, 0.21]) {   // in front of each front seat
     const shaft = new THREE.CylinderGeometry(0.014, 0.014, 0.24, 8); shaft.rotateX(Math.PI / 2);
     const m = mesh(shaft, yokeMat, group); m.position.set(x, 1.4, PZ + 0.12);
     box(0.22, 0.035, 0.03, yokeMat, x, 1.4, PZ + 0.25);
@@ -90,4 +79,51 @@ export function buildCabin(mesh, std0) {
     panelGlow.visible = !!panel; radioGlow2.visible = !!avionics;
   }
   return { group, set, uniforms: U };
+}
+
+// Two front seats and a rear bench: [name, x, z, width, back height]. buildSeats shrinks a seat (lower back, then
+// narrower) until every corner is at least SEAT_MARGIN inside the body (the lining sits 2 cm inside the skin), so no
+// seat can poke through the fuselage whatever the numbers here say.
+export const SEATS = [['seat-left', -0.21, -1.05, 0.3, 0.5], ['seat-right', 0.21, -1.05, 0.3, 0.5], ['rear-bench', 0, -0.25, 0.8, 0.36]];
+export const SEAT_MARGIN = 0.025;
+const FLOOR_Y = 0.98;
+
+/** Every vertex of every mesh under `root`, measured in `frame` (the model frame), inside the body by `margin`? */
+export function allInside(root, margin = SEAT_MARGIN, frame = root) {
+  frame.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(frame.matrixWorld).invert(), v = new THREE.Vector3();
+  let ok = true;
+  root.traverse((m) => {
+    if (!ok || !m.isMesh) return;
+    const p = m.geometry.attributes.position, mat = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+    for (let i = 0; i < p.count && ok; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mat); if (!insideHull(v.x, v.y, v.z, margin)) ok = false; }
+  });
+  return ok;
+}
+
+/** The seats as one group (model frame), each fitted inside the body. */
+export function buildSeats(seatMat, trimMat, floorY = FLOOR_Y) {
+  const seats = new THREE.Group(); seats.name = 'seats';
+  const box = (w, h, d, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const make = (name, x, z, w, backH) => {
+    const s = new THREE.Group(); s.name = name; s.position.set(x, 0, z);
+    box(w, 0.13, 0.46, seatMat, 0, floorY + 0.26, 0, s).name = name + '-cushion';
+    box(w * 0.8, 0.2, 0.3, trimMat, 0, floorY + 0.1, 0, s).name = name + '-base';
+    const back = new THREE.Group(); back.position.set(0, floorY + 0.3, 0.24); back.rotation.x = 0.2; s.add(back);   // leans back
+    box(w, backH, 0.1, seatMat, 0, backH / 2, 0, back).name = name + '-back';
+    if (backH > 0.4) box(w * 0.62, 0.13, 0.09, seatMat, 0, backH + 0.08, 0, back).name = name + '-headrest';
+    return s;
+  };
+  for (const [name, x, z, w0, h0] of SEATS) {
+    let w = w0, h = h0, s = make(name, x, z, w, h);
+    seats.add(s);
+    for (let k = 0; k < 40 && !allInside(s, SEAT_MARGIN, seats); k++) {
+      seats.remove(s);
+      if (h > 0.28) h -= 0.02; else w -= 0.02;
+      s = make(name, x, z, w, h);
+      seats.add(s);
+    }
+    s.userData.fitted = { width: +w.toFixed(3), back: +h.toFixed(3), inside: allInside(s, SEAT_MARGIN, seats) };
+  }
+  return seats;
 }

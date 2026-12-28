@@ -1,7 +1,7 @@
 // textures.js - the small canvas textures Needle draws for itself: light glows, beams, the spinning propeller disc,
 // heat shimmer, the fuselage paint, the registration marks and the cabin's instrument panel. Needs a page (canvas).
 import * as THREE from 'three';
-import { drawPaint, PAINT_W, PAINT_H, hexCss } from './livery.js';
+import { drawPaint, drawSurfacePaint, PAINT_W, PAINT_H, SURFACE_W, SURFACE_H, hexCss } from './livery.js';
 
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const tex = (c, extra = {}) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; Object.assign(t, extra); return t; };
@@ -47,6 +47,12 @@ export function paintTexture(src, livery) {
   let c = src;
   if (!c) { c = canvas(PAINT_W, PAINT_H); drawPaint(c.getContext('2d'), livery); }
   return tex(c, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4 });
+}
+/** The wing and tail paint (livery.js drawSurfacePaint): uv (0, 0) = the picture's top left, so flipY is off. */
+export function surfaceTexture(livery) {
+  const c = canvas(SURFACE_W, SURFACE_H);
+  drawSurfacePaint(c.getContext('2d'), livery);
+  return tex(c, { flipY: false, anisotropy: 4 });
 }
 /** The registration marks, 512 x 96, with a thin outline in the base color so they read over a paint band. */
 export function marksTexture(text, color, outline) {

@@ -89,7 +89,7 @@ export const AILERON = { s0: 2.75, s1: 4.58, x: 0.75 };
 // tail: stabilizer, elevator, fin and rudder chords and leading edges (s = distance out along the surface)
 export const STAB = { span: 1.65, y: 1.36, x0: 0.06, chord: (s) => lerp(0.5, 0.36, s / 1.65), le: (s) => 2.95 + s * 0.12, t: 0.1 };
 export const ELEV = { chord: (s) => lerp(0.34, 0.26, s / 1.65), le: (s) => 2.95 + s * 0.12 + lerp(0.53, 0.39, s / 1.65), t: 0.09 };
-export const TAB = { s0: 0.3, s1: 0.95, x: 0.7 };   // trim tab on the left elevator's trailing edge
+export const TAB = { s0: 0.22, s1: 1.12, x: 0.6 };   // trim tab: back 40% of the left elevator's chord, inboard
 export const FIN = { span: 1.05, y: 1.42, chord: (s) => lerp(0.82, 0.5, s / 1.05), le: (s) => 2.7 + s * 0.42, t: 0.11 };
 export const RUDDER = { chord: (s) => lerp(0.42, 0.34, s / 1.05), le: (s) => 2.7 + s * 0.42 + lerp(0.86, 0.54, s / 1.05), t: 0.09 };
 export const stabPlace = (side) => (s, z, y) => new THREE.Vector3(side * (STAB.x0 + s), STAB.y + y, z);
@@ -167,13 +167,13 @@ export function wingRings(side, s0, s1, steps, { tipRound = false, from = 0, to 
 }
 
 /** A tail surface: stations along the span s0..s1 with chord along +z from le(s), placed by place(s, z, y). */
-export function tailLoft({ place, s0 = 0, s1, chord, le, t, steps = 5, from = 0, to = 1, n = 14, caps = true }) {
+export function tailLoft({ place, s0 = 0, s1, chord, le, t, steps = 5, from = 0, to = 1, n = 14, caps = true, uv = null }) {
   const rings = [];
   for (let i = 0; i <= steps; i++) {
     const s = lerp(s0, s1, i / steps), c = chord(s);
     rings.push(foilLoop(t, 0, from, to, n).map(([x, y]) => place(s, le(s) + x * c, y * c)));
   }
-  return loft(rings, { capStart: caps, capEnd: caps });
+  return loft(rings, { capStart: caps, capEnd: caps, uv });
 }
 
 /** A grid of points from f(u, v), u and v 0..1, with uv = (u, v). Faces point away from the body's center line
@@ -216,4 +216,47 @@ export function makeHinge(parent, a, b, ref, want, name, origin = null) {
     set(rad) { hinge.angle = rad; group.quaternion.setFromAxisAngle(axis, sgn * rad); },
   };
   return hinge;
+}
+
+// ------------------------------------------------------------------ wing and tail paint (surface atlas uv)
+// uv for the wing / tail paint picture (livery.js SURFACE_REGIONS): u = span fraction, v = chord fraction, with
+// the hinge line at a fixed v in each region. Computed from the rest position, before a part is put on its hinge.
+// The atlas texture is drawn with flipY = false, so uv (0, 0) is the picture's top left corner.
+const piece = (z, le, hinge, te, split) => (z < hinge ? split * clamp((z - le) / (hinge - le)) : split + (1 - split) * clamp((z - hinge) / (te - hinge)));
+const inset = (x) => clamp(x, 0.002, 0.998);
+/** uv callback for loft(): which = 'wing' | 'tail' | 'fin'. */
+export const surfaceUV = (which) => (g) => {
+  const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    let u, v, ox = 0, oy = 0.5;
+    if (which === 'wing') {
+      const s = Math.max(0, Math.abs(x)), c = wingChord(s), le = wingLE(s), cf = clamp((z - le) / c);
+      u = s / WING.span; v = cf;
+      const upper = y >= wingY(s) + c * camberY(cf);
+      ox = upper ? 0 : 0.5; oy = 0;
+    } else if (which === 'tail') {
+      const s = Math.max(0, Math.abs(x) - STAB.x0), hinge = ELEV.le(s);
+      u = s / STAB.span; v = piece(z, STAB.le(s), hinge, hinge + ELEV.chord(s), 0.6);
+    } else {
+      const s = Math.max(0, y - FIN.y), hinge = RUDDER.le(s);
+      u = s / FIN.span; v = piece(z, FIN.le(s), hinge, hinge + RUDDER.chord(s), 0.64); ox = 0.5;
+    }
+    uv[i * 2] = ox + inset(u) * 0.5; uv[i * 2 + 1] = oy + inset(v) * 0.5;
+  }
+  return uv;
+};
+
+// ------------------------------------------------------------------ inside the body
+/**
+ * Is the point (x, y, z) inside the fuselage, at least `margin` meters in from the skin? Points under the canopy
+ * glass (inside the cabin opening) count as inside too. Used to keep cabin parts from poking through the skin.
+ */
+export function insideHull(x, y, z, margin = 0) {
+  if (z < Z0 || z > Z1) return false;
+  const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2;
+  const a = q.hw - margin, b = hh - margin;
+  if (a > 0 && b > 0 && Math.pow(Math.abs(x) / a, EXP) + Math.pow(Math.abs(y - cy) / b, EXP) <= 1) return true;
+  const ex = x / (CABIN.hx - margin), ez = (z - CABIN.zc) / (CABIN.hz - margin);
+  return y > cy && ex * ex + ez * ez < 1 && y < glassY(x, z) - margin;
 }

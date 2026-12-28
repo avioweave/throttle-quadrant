@@ -20,18 +20,30 @@
 // so both can wear the same skins.
 
 export const LIVERY_PATTERNS = ['stripes', 'swoosh', 'two-tone', 'ribbon', 'chevron'];
+// The first six (light bases) are the shared set; each is followed by one on a colored base, so stepping through the
+// list alternates light and colored airplanes.
 export const LIVERY_PALETTES = [
   { name: 'red and navy', base: 0xf2f2ee, primary: 0x9c0d12, accent: 0x1d2a58 },
+  { name: 'navy with white and gold', base: 0x1f2d55, primary: 0xf2f2ee, accent: 0xc9a227 },
   { name: 'blue and gold', base: 0xf4f4ef, primary: 0x1d3c78, accent: 0xc9a227 },
+  { name: 'yellow and black', base: 0xe8b020, primary: 0x1a1a1a, accent: 0x9c0d12 },
   { name: 'teal and ochre', base: 0xf5f7f4, primary: 0x176b72, accent: 0xd0a446 },
+  { name: 'sky blue and navy', base: 0x7fb2dc, primary: 0x1d2a58, accent: 0xf2f2ee },
   { name: 'brown and harvest gold', base: 0xf3ead2, primary: 0x6e3a1c, accent: 0xd9a22b },
+  { name: 'forest green and cream', base: 0x2f5c3c, primary: 0xf3ead2, accent: 0xb06a30 },
   { name: 'green and copper', base: 0xeeeae0, primary: 0x2f5c3c, accent: 0xb06a30 },
+  { name: 'red with white and navy', base: 0xa3161b, primary: 0xf4f4ef, accent: 0x1d2a58 },
   { name: 'charcoal and orange', base: 0xf0f0ee, primary: 0x363b42, accent: 0xe0702a },
+  { name: 'silver and blue', base: 0xb9bec4, primary: 0x1d3c78, accent: 0xc9302c },
 ];
+// Paint for the wings and tail (drawn by drawSurfacePaint). 'classic' is the original look: primary wingtips,
+// ailerons, elevator and rudder.
+export const WING_PATTERNS = ['classic', 'tip-bands', 'stripes', 'two-tone', 'checker', 'sunburst'];
 export const DEFAULT_REGISTRATION = 'NAVIO';   // not a real US mark: those need a digit 1-9 right after the N
-export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'stripes', colors: LIVERY_PALETTES[0] };
+export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'stripes', wingPattern: 'classic', colors: LIVERY_PALETTES[0] };
 export const PAINT_W = 1024, PAINT_H = 256;
-const FALLBACK_MARKS = 0x1d2a58;
+export const SURFACE_W = 1024, SURFACE_H = 512;
+const FALLBACK_MARKS = 0x1d2a58, FALLBACK_LIGHT_MARKS = 0xf2f2ee;
 
 // ------------------------------------------------------------------ registration
 /** Upper case, letters and digits only, at most 6 characters. */
@@ -73,11 +85,12 @@ export function parseColor(c, fallback = null) {
 }
 
 /** Fill in anything missing or unknown with the default (stripes, red and navy, NAVIO). */
-export function normLivery({ registration, pattern, colors } = {}) {
+export function normLivery({ registration, pattern, wingPattern, colors } = {}) {
   const d = DEFAULT_LIVERY.colors, c = colors || {};
   return {
     registration: normRegistration(registration),
     pattern: LIVERY_PATTERNS.includes(pattern) ? pattern : DEFAULT_LIVERY.pattern,
+    wingPattern: WING_PATTERNS.includes(wingPattern) ? wingPattern : DEFAULT_LIVERY.wingPattern,
     colors: { base: parseColor(c.base, d.base), primary: parseColor(c.primary, d.primary), accent: parseColor(c.accent, d.accent) },
   };
 }
@@ -85,9 +98,21 @@ export function normLivery({ registration, pattern, colors } = {}) {
 /** Relative brightness 0..1 of a 0xRRGGBB color (Rec. 709 weights). */
 export const luminance = (h) => (0.2126 * ((h >> 16) & 255) + 0.7152 * ((h >> 8) & 255) + 0.0722 * (h & 255)) / 255;
 
-/** Registration color: the darkest livery color that contrasts with the base (luminance difference > 0.45). */
-export const marksColor = (colors) => [colors.accent, colors.primary, FALLBACK_MARKS]
-  .filter((c) => luminance(colors.base) - luminance(c) > 0.45).sort((a, b) => luminance(a) - luminance(b))[0] ?? FALLBACK_MARKS;
+/**
+ * Registration color: on a light base, the darkest livery color that contrasts with it (luminance difference
+ * > 0.45, else navy); on a dark base (luminance under 0.5), the lightest one that does (else off-white).
+ */
+export function marksColor(colors) {
+  const b = luminance(colors.base);
+  if (b < 0.5) {
+    return [colors.accent, colors.primary, FALLBACK_LIGHT_MARKS].filter((c) => luminance(c) - b > 0.45)
+      .sort((x, y) => luminance(y) - luminance(x))[0] ?? FALLBACK_LIGHT_MARKS;
+  }
+  return [colors.accent, colors.primary, FALLBACK_MARKS].filter((c) => b - luminance(c) > 0.45)
+    .sort((x, y) => luminance(x) - luminance(y))[0] ?? FALLBACK_MARKS;
+}
+/** How far apart two colors are in brightness (for tests and pickers). */
+export const contrast = (a, b) => Math.abs(luminance(a) - luminance(b));
 
 /** Which parts take which color besides the fuselage texture. */
 export function partColors(livery) {
@@ -152,5 +177,81 @@ export function drawPaint(g, livery) {
     g.fillStyle = hexCss(colors[b.key]); g.beginPath();
     b.outline.forEach(([u, v], i) => { const x = u * PAINT_W, y = (1 - v) * PAINT_H; if (i) g.lineTo(x, y); else g.moveTo(x, y); });
     g.closePath(); g.fill();
+  }
+}
+
+// ------------------------------------------------------------------ wings and tail
+// The wings, the horizontal tail and the fin share one 1024 x 512 picture (the "surface atlas"), four 512 x 256
+// regions. In each region x runs from the root (left) to the tip (right) and y from the leading edge (top) to the
+// trailing edge (bottom), so a band at the right edge is a wingtip band and a band at the bottom is on the moving
+// surfaces. Where the moving surfaces start (the hinge line) is a fixed fraction of the region's height.
+export const SURFACE_REGIONS = {
+  wingTop: { x: 0, y: 0, hinge: 0.75 },        // upper side of both wings
+  wingBottom: { x: 512, y: 0, hinge: 0.75 },   // underside of both wings
+  tail: { x: 0, y: 256, hinge: 0.6 },          // stabilizer + elevator, both sides alike
+  fin: { x: 512, y: 256, hinge: 0.64 },        // fin + rudder, both sides alike
+};
+export const WING_MARKS = { tipStart: 0.92, aileron: [0.55, 0.916] };   // span fractions (see shape.js)
+
+/** Draw the wing and tail paint for a livery onto a 2D canvas context (SURFACE_W x SURFACE_H). */
+export function drawSurfacePaint(g, livery) {
+  const { wingPattern: wp, colors } = normLivery(livery);
+  const pc = partColors(livery), C = { base: colors.base, primary: colors.primary, accent: colors.accent };
+  const W = 512, H = 256;
+  // rect in region units: u0..u1 along the span, v0..v1 along the chord
+  const rect = (reg, u0, u1, v0, v1, color) => {
+    const r = SURFACE_REGIONS[reg];
+    g.fillStyle = hexCss(color);
+    g.fillRect(r.x + u0 * W, r.y + v0 * H, (u1 - u0) * W, (v1 - v0) * H);
+  };
+  const fill = (reg, color) => rect(reg, 0, 1, 0, 1, color);
+  const poly = (reg, pts, color) => {
+    const r = SURFACE_REGIONS[reg];
+    g.save(); g.beginPath(); g.rect(r.x, r.y, W, H); g.clip();   // stay inside this region
+    g.fillStyle = hexCss(color); g.beginPath();
+    pts.forEach(([u, v], i) => (i ? g.lineTo(r.x + u * W, r.y + v * H) : g.moveTo(r.x + u * W, r.y + v * H)));
+    g.closePath(); g.fill();
+    g.restore();
+  };
+  const checker = (reg, u0, u1, cols, rows, a, b) => {
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) rect(reg, u0 + (u1 - u0) * i / cols, u0 + (u1 - u0) * (i + 1) / cols, j / rows, (j + 1) / rows, (i + j) % 2 ? a : b);
+  };
+  const { tipStart, aileron } = WING_MARKS, wh = SURFACE_REGIONS.wingTop.hinge, th = SURFACE_REGIONS.tail.hinge, fh = SURFACE_REGIONS.fin.hinge;
+  // classic first: it is the base layer most patterns build on
+  for (const reg of ['wingTop', 'wingBottom']) { fill(reg, C.base); rect(reg, tipStart, 1, 0, 1, C.primary); rect(reg, aileron[0], aileron[1], wh, 1, C.primary); }
+  fill('tail', C.base); rect('tail', 0, 1, th, 1, C.primary);
+  fill('fin', pc.fin); rect('fin', 0, 1, fh, 1, C.primary);
+  switch (wp) {
+    case 'tip-bands':   // wide primary tip bands with an accent pinstripe; tail and fin tips the same
+      for (const reg of ['wingTop', 'wingBottom']) { rect(reg, aileron[0], aileron[1], wh, 1, C.base); rect(reg, 0.8, 1, 0, 1, C.primary); rect(reg, 0.765, 0.785, 0, 1, C.accent); }
+      rect('tail', 0, 1, th, 1, C.base); rect('tail', 0.72, 1, 0, 1, C.primary); rect('tail', 0.68, 0.7, 0, 1, C.accent);
+      rect('fin', 0, 1, fh, 1, pc.fin); rect('fin', 0.72, 1, 0, 1, C.primary); rect('fin', 0.68, 0.7, 0, 1, C.accent);
+      break;
+    case 'stripes':     // a primary and an accent stripe along the whole span, on wings, tail and fin
+      for (const reg of ['wingTop', 'wingBottom', 'tail', 'fin']) { rect(reg, 0, 1, 0.24, 0.34, C.primary); rect(reg, 0, 1, 0.38, 0.42, C.accent); }
+      break;
+    case 'two-tone':    // upper wings base, undersides primary with an accent tip band; tail and lower fin primary
+      fill('wingBottom', C.primary); rect('wingBottom', tipStart, 1, 0, 1, C.accent);
+      rect('wingTop', aileron[0], aileron[1], wh, 1, C.base);
+      rect('tail', 0, 1, th, 1, C.primary); rect('tail', 0.85, 1, 0, 1, C.accent);
+      rect('fin', 0, 0.38, 0, 1, C.primary); rect('fin', 0.38, 0.42, 0, 1, C.accent);
+      break;
+    case 'checker':     // a checkered band near each wingtip, on the tail tips and the top of the fin
+      for (const reg of ['wingTop', 'wingBottom']) { rect(reg, aileron[0], aileron[1], wh, 1, C.base); checker(reg, 0.76, 1, 6, 5, C.primary, C.base); }
+      rect('tail', 0, 1, th, 1, C.base); checker('tail', 0.6, 1, 5, 5, C.primary, C.base);
+      rect('fin', 0, 1, fh, 1, pc.fin); checker('fin', 0.6, 1, 5, 5, C.primary, C.base);
+      break;
+    case 'sunburst': {  // rays fanning out from the wing root on top; primary elevator and rudder, accent tips
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const a0 = -Math.PI / 2 + Math.PI * (i + 0.2) / n, a1 = -Math.PI / 2 + Math.PI * (i + 0.8) / n;
+        // in region units the span is twice as long as the chord, so stretch the rays along u
+        poly('wingTop', [[0, 0.5], [0.7 * Math.cos(a0), 0.5 + 1.4 * Math.sin(a0)], [0.7 * Math.cos(a1), 0.5 + 1.4 * Math.sin(a1)]], C.primary);
+      }
+      rect('wingTop', tipStart, 1, 0, 1, C.accent); rect('wingBottom', tipStart, 1, 0, 1, C.accent);
+      rect('wingTop', aileron[0], aileron[1], wh, 1, C.base); rect('wingBottom', aileron[0], aileron[1], wh, 1, C.base);
+      break;
+    }
+    default: break;     // classic
   }
 }

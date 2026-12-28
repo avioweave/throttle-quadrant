@@ -2,30 +2,33 @@
 // gear, built from code with three.js, in three levels of detail. This file puts the levels together in one
 // THREE.LOD, runs the shared animation (gear travel, propeller, moving surfaces, doors, lights) and handles paint.
 //
-//   const plane = buildNeedle({ registration, pattern, colors, paint, level, levels, lodDistances, trimTabColor, jacks })
+//   const plane = buildNeedle({ registration, pattern, wingPattern, colors, paint, mode, level, levels, lodDistances,
+//                               trimTabColor, jacks })
 //   scene.add(plane.group);                 // a THREE.LOD; nose toward -Z, up +Y, right wing +X, meters
 //   plane.update(state, dt);                // every frame; state is described in state.js
+//   plane.setMode('sim' | 'demo');          // realistic only, or with visuals that explain things (state.js MODES)
 //   plane.setLevel('high' | 'medium' | 'low' | 'auto');   plane.lodStats()
-//   plane.setLivery({ registration, pattern, colors });   plane.setColors({ primary: '#0a5' });   plane.setRegistration('NWEAVE')
+//   plane.setLivery({ registration, pattern, wingPattern, colors });   plane.setColors({ primary: '#0a5' });
+//   plane.setRegistration('NWEAVE')
 import * as THREE from 'three';
 import { normLivery, partColors } from './livery.js';
-import { normState, restMotion, stepMotion, flashOn, LIMITS, clamp } from './state.js';
+import { normState, restMotion, stepMotion, flashOn, surfaceAngles, bootInflation, normMode, LIMITS, clamp } from './state.js';
 import { LOD_LEVELS, DEFAULT_LOD_DISTANCES, DETAIL, levelName, countDraw } from './lod.js';
-import { paintTexture, marksTexture } from './textures.js';
+import { paintTexture, marksTexture, surfaceTexture } from './textures.js';
 import { buildDetailed } from './detailed.js';
 import { buildLow } from './low.js';
 import { Z0, Z1, WING } from './shape.js';
 
 const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 
-export function buildNeedle({ registration, pattern, colors, paint, level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true } = {}) {
+export function buildNeedle({ registration, pattern, wingPattern, colors, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true } = {}) {
   const built = LOD_LEVELS.filter((l) => levels.includes(l));
   if (!built.length) built.push('high');
   const dist = { ...DEFAULT_LOD_DISTANCES, ...lodDistances };
   const lod = new THREE.LOD(); lod.name = 'needle';
   const L = {};
   for (const name of built) {
-    L[name] = name === 'low' ? buildLow() : buildDetailed(DETAIL[name], { trimTabColor });
+    L[name] = name === 'low' ? buildLow({ trimTabColor }) : buildDetailed(DETAIL[name], { trimTabColor });
     lod.addLevel(L[name].group, built[0] === name ? 0 : dist[name]);
   }
   const main = L[built[0]];   // anchors and lamps come from the most detailed level that was built
@@ -36,9 +39,10 @@ export function buildNeedle({ registration, pattern, colors, paint, level = 'aut
     livery = normLivery(l);
     const pc = partColors(livery);
     const paintTex = paintTexture(paintSrc, livery), marks = marksTexture(livery.registration, pc.marks, livery.colors.base);
-    for (const k of built) L[k].setLivery(livery, { paint: paintTex, marks, pc });
+    const surface = surfaceTexture(livery);
+    for (const k of built) L[k].setLivery(livery, { paint: paintTex, marks, surface, pc });
     for (const t of own) t.dispose();
-    own = [marks]; if (paintTex !== paintSrc) own.push(paintTex);
+    own = [marks, surface]; if (paintTex !== paintSrc) own.push(paintTex);
     view.livery = { ...livery, marks: pc.marks };
     return livery;
   }
@@ -60,16 +64,19 @@ export function buildNeedle({ registration, pattern, colors, paint, level = 'aut
   }
 
   // ---- shared animation
-  let motion = restMotion(), propAngle = 0, apparent = 0, time = 0;
+  let motion = restMotion(), propAngle = 0, apparent = 0, time = 0, deIceSince = -1, last = {};
+  let visualMode = normMode(mode);
   const view = {
     gear: { nose: 1, left: 1, right: 1 }, doors: { nose: 1, left: 0, right: 0 }, cabinDoors: { left: 0, right: 0 },
-    rpm: 0, propAngle: 0, propDisc: 0, lights: {}, lit: {}, cabin: {}, pitotHeat: false, deIce: false,
+    rpm: 0, propAngle: 0, propDisc: 0, lights: {}, lit: {}, cabin: {}, pitotHeat: false, deIce: false, propHeat: false, boots: 0,
+    mode: visualMode, highlights: { pitotGlow: false, deIceGlow: false },
     cowl: 0, cowlFlap: 0, cowlDeg: 0, flaps: 0, flapDeg: 0, trim: 0, tabDeg: 0,
     controls: { aileron: 0, elevator: 0, rudder: 0 }, surfaceDeg: { aileron: 0, elevator: 0, rudder: 0 }, livery: null, level: 'high',
   };
   function update(s = {}, dt = 0) {
     dt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     time += dt;
+    last = s && typeof s === 'object' ? s : {};
     const n = normState({ ...s, gear: s?.gear || view.gear });
     motion = stepMotion(motion, n, dt);
     // gear: the doors open first, then the leg swings; at the end the main doors close again, the nose doors stay open
@@ -85,7 +92,12 @@ export function buildNeedle({ registration, pattern, colors, paint, level = 'aut
     const Lt = n.lights, taxiShining = Lt.taxi && n.gear.nose >= 0.98;
     const beacon = Lt.beacon && flashOn('beacon', time, n.blink), strobe = Lt.strobe && flashOn('strobe', time, n.blink);
     const lit = { navLeft: Lt.nav, navRight: Lt.nav, tail: Lt.nav, strobeLeft: strobe, strobeRight: strobe, strobeTail: strobe, beacon, landing: Lt.landing, taxi: taxiShining };
-    const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, motion, lit, time,
+    // de-ice boots: the inflate / deflate cycle starts when de-ice is switched on
+    if (n.deIce && deIceSince < 0) deIceSince = time;
+    if (!n.deIce) deIceSince = -1;
+    const boots = n.deIce ? bootInflation(time - deIceSince) : 0;
+    const angles = surfaceAngles(motion, visualMode), realAngles = surfaceAngles(motion, 'sim');
+    const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, motion, angles, lit, time, mode: visualMode, boots,
       cabin: { panel: Lt.panel, avionics: n.avionics, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce };
     for (const k of built) L[k].pose(p);
     // what is shown, for apps and tests
@@ -93,30 +105,37 @@ export function buildNeedle({ registration, pattern, colors, paint, level = 'aut
       gear: { ...n.gear }, doors: gearDoors, cabinDoors: { left: motion.doorLeft, right: motion.doorRight },
       rpm: n.rpm, propAngle, propDisc: blur,
       lights: { ...Lt, taxiShining, blink: n.blink }, lit: { ...lit }, cabin: { panel: Lt.panel, avionics: n.avionics },
-      pitotHeat: n.pitotHeat, deIce: n.deIce,
+      pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat, boots, mode: visualMode,
+      highlights: { pitotGlow: visualMode === 'demo' && n.pitotHeat, deIceGlow: visualMode === 'demo' && n.deIce },
       cowl: n.cowlOpen, cowlFlap: motion.cowl, cowlDeg: Math.round(smooth(motion.cowl) * LIMITS.cowlDeg),
-      flaps: motion.flaps, flapDeg: motion.flaps * LIMITS.flapDeg, trim: motion.trim, tabDeg: motion.trim * LIMITS.trimTabDeg,
+      flaps: motion.flaps, flapDeg: realAngles.flaps, trim: motion.trim, tabDeg: realAngles.tab,
       controls: { aileron: motion.aileron, elevator: motion.elevator, rudder: motion.rudder },
-      surfaceDeg: { aileron: motion.aileron * LIMITS.aileronDeg, elevator: motion.elevator * LIMITS.elevatorDeg, rudder: motion.rudder * LIMITS.rudderDeg },
+      // the real angles (sim), and the angles drawn now (demo mode swings further)
+      surfaceDeg: { aileron: realAngles.aileron, elevator: realAngles.elevator, rudder: realAngles.rudder },
+      shownDeg: { aileron: angles.aileron, elevator: angles.elevator, rudder: angles.rudder, tab: angles.tab },
       level: currentLevel(),
     });
     return view;
   }
 
   function setJacks(on) { for (const k of built) if (L[k].jacks) L[k].jacks.visible = !!on; }
+  /** 'sim' (realistic only) or 'demo' (visuals that explain): redraws at once with the last state. */
+  function setMode(m) { visualMode = normMode(m); update({ ...last, instant: false }, 0); return visualMode; }
 
-  setLivery({ registration, pattern, colors }, paint);
+  setLivery({ registration, pattern, wingPattern, colors }, paint);
   setLevel(level);
   setJacks(jacks);
   update({ instant: true }, 0);
   const api = {
     model: 'needle', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY,
-    update, setLivery, view, setLevel, lodStats, setJacks,
+    update, setLivery, view, setLevel, lodStats, setJacks, setMode,
+    get mode() { return visualMode; },
     get level() { return currentLevel(); }, get levelChoice() { return chosen; },
     get livery() { return livery; },
     setRegistration: (text) => setLivery({ ...livery, registration: text }),
     setColors: (c = {}) => setLivery({ ...livery, colors: { ...livery.colors, ...c } }),
     setPattern: (pattern) => setLivery({ ...livery, pattern }),
+    setWingPattern: (wingPattern) => setLivery({ ...livery, wingPattern }),
     bounds: { length: Z1 - Z0 + 0.5, span: WING.span * 2 },
   };
   return api;
