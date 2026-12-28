@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { foil, lerp, clamp } from './shape.js';
 
 // root: inside the spinner; shank: the round neck ends (just outside the spinner skin); blend: full airfoil from here
-export const PROP = { radius: 0.95, root: 0.07, shank: 0.25, blend: 0.34, tipPaint: 0.9 };
+export const PROP = { radius: 0.95, root: 0.07, shank: 0.22, blend: 0.31, tipPaint: 0.9 };
 export const BLADE_DARK = 0x23262a, BLADE_TIP = 0xffd640;
 
 /** Blade chord (m) at radius r: widest a little out from the hub, tapering, rounded over the last 8%. */
@@ -88,6 +88,16 @@ export function bladeGeometry({ stations = 14, half = 8 } = {}) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  g.userData = { tipStart, rings: rings.length, perRing: N, radii: rs };
+  const isTip = new Uint8Array(g.attributes.position.count);
+  { const c = g.attributes.color; for (let k = 0; k < c.count; k++) isTip[k] = Math.abs(c.getX(k) - tip.r) < 1e-6 && Math.abs(c.getY(k) - tip.g) < 1e-6 ? 1 : 0; }
+  g.userData = { tipStart, rings: rings.length, perRing: N, radii: rs, isTip };
   return g;
+}
+
+/** Repaint the blade tips (vertex colors flagged as tip) with a 0xRRGGBB color; works on merged blades too. */
+export function tintBladeTips(g, hex = BLADE_TIP) {
+  const flags = g.userData.isTip; if (!flags) return;
+  const c = g.attributes.color, col = new THREE.Color(hex);
+  for (let k = 0; k < flags.length; k++) if (flags[k]) c.setXYZ(k, col.r, col.g, col.b);
+  c.needsUpdate = true;
 }

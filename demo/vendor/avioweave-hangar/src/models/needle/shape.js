@@ -62,7 +62,7 @@ export function paintUV(g) {
 // The opening in the top skin (an ellipse in plan: center z, half width, half length) and the cabin's length.
 export const CABIN = { zc: -1.0, hx: 0.43, hz: 1.13, za: -2.12, zb: 0.12 };
 // The canopy is part of an ellipsoid: center (0, CANOPY.y, CABIN.zc), half sizes rx, ry, rz.
-export const CANOPY = { y: 1.58, rx: 0.48, ry: 0.6, rz: 1.25 };
+export const CANOPY = { y: 1.56, rx: 0.48, ry: 0.68, rz: 1.25 };   // a tall clear bubble
 export const glassY = (x, z) => CANOPY.y + CANOPY.ry * Math.sqrt(Math.max(0, 1 - (x / CANOPY.rx) ** 2 - ((z - CABIN.zc) / CANOPY.rz) ** 2));
 /** Where the glass meets the skin, at angle f around the canopy (0 = right side, PI/2 = toward the tail). */
 export function canopyEdge(f) {
@@ -73,6 +73,11 @@ export function canopyEdge(f) {
   return new THREE.Vector3(x, topY(x, z), z);
 }
 export const CANOPY_TOP = CANOPY.y + CANOPY.ry;   // the hinge line of the two gull-wing cabin doors
+
+// ------------------------------------------------------------------ nose
+// the spinner (round, bulbous; base at the cowl front) and the two cowl intakes beside it
+export const SPINNER = { r: 0.205, len: 0.36 };
+export const INLET = { x: 0.31, y: 1.2, w: 0.15, h: 0.1 };
 
 // ------------------------------------------------------------------ wing and tail
 export const DIHEDRAL = Math.tan(6 * Math.PI / 180);
@@ -87,11 +92,12 @@ export const GAP = 0.02;
 export const FLAP = { s0: 0.66, s1: 2.55, x: 0.75 };
 export const AILERON = { s0: 2.75, s1: 4.58, x: 0.75 };
 // tail: stabilizer, elevator, fin and rudder chords and leading edges (s = distance out along the surface)
-export const STAB = { span: 1.65, y: 1.36, x0: 0.06, chord: (s) => lerp(0.5, 0.36, s / 1.65), le: (s) => 2.95 + s * 0.12, t: 0.1 };
+export const STAB = { span: 1.65, y: 1.31, x0: 0.06, chord: (s) => lerp(0.5, 0.36, s / 1.65), le: (s) => 2.95 + s * 0.12, t: 0.1 };
 export const ELEV = { chord: (s) => lerp(0.34, 0.26, s / 1.65), le: (s) => 2.95 + s * 0.12 + lerp(0.53, 0.39, s / 1.65), t: 0.09 };
 export const TAB = { s0: 0.22, s1: 1.12, x: 0.6 };   // trim tab: back 40% of the left elevator's chord, inboard
-export const FIN = { span: 1.05, y: 1.42, chord: (s) => lerp(0.82, 0.5, s / 1.05), le: (s) => 2.7 + s * 0.42, t: 0.11 };
-export const RUDDER = { chord: (s) => lerp(0.42, 0.34, s / 1.05), le: (s) => 2.7 + s * 0.42 + lerp(0.86, 0.54, s / 1.05), t: 0.09 };
+// a tall fin, swept back a little
+export const FIN = { span: 1.3, y: 1.42, chord: (s) => lerp(0.84, 0.46, s / 1.3), le: (s) => 2.68 + s * 0.52, t: 0.11 };
+export const RUDDER = { chord: (s) => lerp(0.42, 0.3, s / 1.3), le: (s) => 2.68 + s * 0.52 + lerp(0.88, 0.5, s / 1.3), t: 0.09 };
 export const stabPlace = (side) => (s, z, y) => new THREE.Vector3(side * (STAB.x0 + s), STAB.y + y, z);
 export const finPlace = (s, z, x) => new THREE.Vector3(x, FIN.y + s, z);
 

@@ -8,7 +8,7 @@
 import { buildNeedle } from './models/needle/needle.js';
 import { MODES } from './models/needle/state.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 /**
  * Every model in the hangar: id -> { name, kind, description, modes, build(options) }. More vehicle types may come
@@ -42,7 +42,7 @@ export const buildRetractablePlane = buildNeedle;
 export {
   LIVERY_PATTERNS, LIVERY_PALETTES, DEFAULT_LIVERY, DEFAULT_REGISTRATION, PAINT_W, PAINT_H, normLivery, partColors,
   marksColor, luminance, contrast, parseColor, hexCss, cleanRegistration, isMadeUpRegistration, normRegistration, patternBands,
-  paintAt, drawPaint, WING_PATTERNS, SURFACE_W, SURFACE_H, SURFACE_REGIONS, drawSurfacePaint,
+  paintAt, drawPaint, LIVERY_PRESETS, WING_PATTERNS, SURFACE_W, SURFACE_H, SURFACE_REGIONS, drawSurfacePaint,
 } from './models/needle/livery.js';
 export {
   normState, stepMotion, restMotion, flashOn, LIMITS, RATES, LIGHT_NAMES, MODES, normMode, DEMO_SWING, surfaceAngles, FLASH,

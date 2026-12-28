@@ -6,7 +6,7 @@
 //   colors  = { base, primary, accent }      0xRRGGBB numbers or CSS colors ('#9c0d12', 'rgb(...)', 'navy')
 //             base = the main body color, primary = the main stripe, wingtips, elevator and rudder,
 //             accent = the thin second stripe ("trim" in paint talk)
-//   pattern = 'stripes' | 'swoosh' | 'two-tone' | 'ribbon' | 'chevron'
+//   pattern = 'avioweave' | 'stripes' | 'swoosh' | 'two-tone' | 'ribbon' | 'chevron'
 //   registration: up to 6 letters and digits that start with N and do NOT have a digit 1-9 second, e.g. NAVIO
 //             (the default, a nod to the AvioWeave family). A real United States registration is N followed by a
 //             digit 1-9, so a mark like NAVIO or N0WRN can never belong to a real airplane. Anything else falls back
@@ -19,10 +19,13 @@
 // The contract (patterns, palettes, texture layout) is shared with a different airplane model in a sister project,
 // so both can wear the same skins.
 
-export const LIVERY_PATTERNS = ['stripes', 'swoosh', 'two-tone', 'ribbon', 'chevron'];
-// The first six (light bases) are the shared set; each is followed by one on a colored base, so stepping through the
-// list alternates light and colored airplanes.
+// 'avioweave' (the default): two thin swooshes, accent over primary, from the nose low along the side up into the fin
+export const LIVERY_PATTERNS = ['avioweave', 'stripes', 'swoosh', 'two-tone', 'ribbon', 'chevron'];
+// AvioWeave's own colors first, then the original six (light bases) shared with the sister project; each light set is
+// followed by one on a colored base, so stepping through the list alternates light and colored airplanes.
 export const LIVERY_PALETTES = [
+  { name: 'AvioWeave', base: 0xf5f7fa, primary: 0x14295e, accent: 0x35b6ec },
+  { name: 'navy and sky blue', base: 0x14295e, primary: 0xf5f7fa, accent: 0x35b6ec },
   { name: 'red and navy', base: 0xf2f2ee, primary: 0x9c0d12, accent: 0x1d2a58 },
   { name: 'navy with white and gold', base: 0x1f2d55, primary: 0xf2f2ee, accent: 0xc9a227 },
   { name: 'blue and gold', base: 0xf4f4ef, primary: 0x1d3c78, accent: 0xc9a227 },
@@ -38,9 +41,15 @@ export const LIVERY_PALETTES = [
 ];
 // Paint for the wings and tail (drawn by drawSurfacePaint). 'classic' is the original look: primary wingtips,
 // ailerons, elevator and rudder.
-export const WING_PATTERNS = ['classic', 'tip-bands', 'stripes', 'two-tone', 'checker', 'sunburst'];
+// 'avioweave' (the default): colored wingtips and fin top, a navy fin leading edge and a sky-blue stripe up the fin.
+export const WING_PATTERNS = ['avioweave', 'classic', 'tip-bands', 'stripes', 'two-tone', 'checker', 'sunburst'];
 export const DEFAULT_REGISTRATION = 'NAVIO';   // not a real US mark: those need a digit 1-9 right after the N
-export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'stripes', wingPattern: 'classic', colors: LIVERY_PALETTES[0] };
+export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'avioweave', wingPattern: 'avioweave', colors: LIVERY_PALETTES[0] };
+/** Named paint schemes: a whole livery each (the first is the default). */
+export const LIVERY_PRESETS = [
+  { name: 'AvioWeave', pattern: 'avioweave', wingPattern: 'avioweave', colors: LIVERY_PALETTES[0] },
+  { name: 'classic red and navy', pattern: 'stripes', wingPattern: 'classic', colors: LIVERY_PALETTES[2] },
+];
 export const PAINT_W = 1024, PAINT_H = 256;
 export const SURFACE_W = 1024, SURFACE_H = 512;
 const FALLBACK_MARKS = 0x1d2a58, FALLBACK_LIGHT_MARKS = 0xf2f2ee;
@@ -84,7 +93,7 @@ export function parseColor(c, fallback = null) {
   return fallback;
 }
 
-/** Fill in anything missing or unknown with the default (stripes, red and navy, NAVIO). */
+/** Fill in anything missing or unknown with the default (the AvioWeave scheme, NAVIO). */
 export function normLivery({ registration, pattern, wingPattern, colors } = {}) {
   const d = DEFAULT_LIVERY.colors, c = colors || {};
   return {
@@ -120,7 +129,8 @@ export function partColors(livery) {
   return {
     wingtips: colors.primary, elevator: colors.primary, rudder: colors.primary,
     fin: pattern === 'swoosh' ? colors.primary : colors.base,
-    spinner: pattern === 'swoosh' || pattern === 'two-tone' ? colors.primary : null,   // null = polished metal
+    spinner: pattern === 'swoosh' || pattern === 'two-tone' ? colors.primary : pattern === 'avioweave' ? colors.base : null,   // null = polished metal
+    propTip: pattern === 'avioweave' ? 0xf4f4f0 : 0xffd640,   // white or the usual yellow propeller tips
     marks: marksColor(colors),
   };
 }
@@ -132,6 +142,13 @@ export function patternBands(pattern) {
   const line = (fn, n = 48, u0 = 0, u1 = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = u0 + (u1 - u0) * i / n; return [u, fn(u)]; });
   const band = (lo, hi, key, u0 = 0, u1 = 1) => ({ key, outline: [...line(lo, 48, u0, u1), ...line(hi, 48, u0, u1).reverse()] });
   switch (pattern) {
+    case 'avioweave': {   // starts in a point low behind the nose, runs along the side and sweeps up into the fin
+      const s = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      const mid = (u) => 0.3 + 0.06 * u + 0.62 * s((u - 0.4) / 0.6);
+      const grow = (u) => s((u - 0.03) / 0.2);
+      return [band((u) => mid(u) - 0.05 * grow(u), (u) => mid(u) + 0.035 * grow(u), 'primary', 0.03, 1),
+        band((u) => mid(u) + 0.055 * grow(u), (u) => mid(u) + 0.1 * grow(u), 'accent', 0.05, 1)];
+    }
     case 'swoosh': {   // from a point behind the spinner, sweeping down then up into the fin
       const mid = (u) => 0.55 - 0.32 * Math.sin(Math.PI * Math.min(1, u / 0.75)) + (u > 0.75 ? (u - 0.75) * 1.6 : 0);
       const w = (u) => 0.02 + 0.13 * Math.min(1, (u - 0.04) / 0.35);
@@ -252,6 +269,14 @@ export function drawSurfacePaint(g, livery) {
       rect('wingTop', aileron[0], aileron[1], wh, 1, C.base); rect('wingBottom', aileron[0], aileron[1], wh, 1, C.base);
       break;
     }
+    case 'avioweave':   // colored wingtips with a sky-blue line inside; navy fin leading edge and top, a stripe up the fin
+      for (const reg of ['wingTop', 'wingBottom']) { rect(reg, aileron[0], aileron[1], wh, 1, C.base); rect(reg, 0.9, 1, 0, 1, C.primary); rect(reg, 0.865, 0.885, 0, 1, C.accent); }
+      rect('tail', 0, 1, th, 1, C.base); rect('tail', 0.88, 1, 0, 1, C.primary);
+      fill('fin', C.base);
+      poly('fin', [[0, 0.5], [0, 0.6], [1, 0.2], [1, 0.12]], C.accent);
+      poly('fin', [[0, 0.62], [0, 0.72], [1, 0.3], [1, 0.23]], C.primary);
+      rect('fin', 0, 1, 0, 0.1, C.primary); rect('fin', 0.88, 1, 0, 1, C.primary);
+      break;
     default: break;     // classic
   }
 }

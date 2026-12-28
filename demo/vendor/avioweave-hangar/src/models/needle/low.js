@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import {
   lerp, Z0, Z1, bodyPoint, paintUV, canopyEdge, glassY, CABIN, DIHEDRAL, WING, wingChord, wingLE, wingY, wingSurfaceY,
   wingHingePoint, GAP, FLAP, AILERON, STAB, ELEV, TAB, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft,
-  surfacePatch, makeHinge, surfaceUV,
+  surfacePatch, makeHinge, surfaceUV, SPINNER,
 } from './shape.js';
 import { propDiscTexture, glowSprite } from './textures.js';
-import { bladeGeometry } from './prop.js';
+import { bladeGeometry, tintBladeTips } from './prop.js';
+import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
 
 const DEG = Math.PI / 180;
@@ -42,8 +43,10 @@ export function buildLow({ trimTabColor = null } = {}) {
 
   // ---- canopy and spinner: one vertex-colored mesh
   const still = [];
-  still.push(key(surfacePatch((u, v) => { const e = canopyEdge(u * Math.PI * 2), x = e.x * v; return new THREE.Vector3(x, glassY(x, e.z) + 0.01, e.z); }, 8, 2, new THREE.Vector3(0, 1.2, CABIN.zc)), 'glass'));
-  const spin = new THREE.ConeGeometry(0.25, 0.46, 8); spin.rotateX(-Math.PI / 2); spin.translate(0, 1.25, -3.92 - 0.23);
+  still.push(key(glassGeometry(CANOPY_FRONT, CANOPY_SPLIT, 2, 4), 'glass'));   // windscreen
+  // the sliding hood: its own small mesh, moved by pose()
+  const hood = new THREE.Mesh(paintable(key(glassGeometry(CANOPY_SPLIT, CANOPY_REAR, 3, 4), 'glass')), mat); hood.name = 'canopy-hood'; group.add(hood);
+  const spin = new THREE.ConeGeometry(SPINNER.r, SPINNER.len, 8); spin.rotateX(-Math.PI / 2); spin.translate(0, 1.25, -3.92 - SPINNER.len / 2);
   still.push(key(spin, 'spinner'));
   const stillMesh = new THREE.Mesh(combine(still), mat); stillMesh.name = 'still-parts'; group.add(stillMesh);
   still.forEach((g) => g.dispose());
@@ -115,9 +118,12 @@ export function buildLow({ trimTabColor = null } = {}) {
   // ---- propeller: the same sculpted blade with very few points (prop.js), and the blur disc when it turns fast
   const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.set(0, 1.25, -3.92); group.add(prop);
   const blades = new THREE.Group(); blades.position.z = -0.12; prop.add(blades);
+  let bladesGeo = null;
   {
     const one = bladeGeometry({ stations: 4, half: 2 }), two = one.clone(); two.rotateZ(Math.PI);
-    const g = mergeGeometries([one, two]); g.computeVertexNormals(); one.dispose(); two.dispose();
+    const g = mergeGeometries([one, two]); g.computeVertexNormals();
+    const f = one.userData.isTip; g.userData.isTip = new Uint8Array([...f, ...f]); bladesGeo = g;
+    one.dispose(); two.dispose();
     blades.add(new THREE.Mesh(g, mat)).name = 'blades';
   }
   const discMat = new THREE.MeshBasicMaterial({ map: propDiscTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
@@ -142,6 +148,7 @@ export function buildLow({ trimTabColor = null } = {}) {
   function setLivery(livery, { paint, surface, pc }) {
     skin.map = paint; skin.needsUpdate = true;
     surf.map = surface; surf.needsUpdate = true;
+    tintBladeTips(bladesGeo, pc.propTip);
     const hex = { spinner: pc.spinner ?? 0xd4d8dc, ...FIXED };
     const lin = Object.fromEntries(Object.entries(hex).map(([k, h]) => [k, new THREE.Color(h)]));
     for (const { geometry, keys } of colored) {
@@ -166,8 +173,9 @@ export function buildLow({ trimTabColor = null } = {}) {
     rudder.set(A.rudder * DEG);
     parts.flaps.right.set(A.flaps * DEG); parts.flaps.left.set(A.flaps * DEG);
     tab.set(A.tab * DEG);
+    const c = p.motion.canopy, cs = c * c * (3 - 2 * c); hood.position.set(0, cs * CANOPY_SLIDE.lift, cs * CANOPY_SLIDE.back);
     for (const [name, on] of Object.entries(p.lit)) if (LAMP[name]) LAMP[name].glow.visible = !!on;
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, parts: { ...parts, rudder, tab } };
+  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, parts: { ...parts, rudder, tab, hood } };
 }

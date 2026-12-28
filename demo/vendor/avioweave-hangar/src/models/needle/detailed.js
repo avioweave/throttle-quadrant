@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import {
   clamp, smooth, lerp, Z0, Z1, section, bodyPoint, sideX, paintUV, CABIN, CANOPY, CANOPY_TOP, glassY, canopyEdge, topY,
   DIHEDRAL, WING, wingChord, wingLE, wingY, wingT, foilLoop, wingSurfaceY, wingHingePoint, GAP, FLAP, AILERON, STAB, ELEV,
-  TAB, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft, surfacePatch, makeHinge, surfaceUV,
+  TAB, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft, surfacePatch, makeHinge, surfaceUV, SPINNER, INLET,
 } from './shape.js';
-import { bladeGeometry } from './prop.js';
+import { bladeGeometry, tintBladeTips } from './prop.js';
+import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, glassGeometry, glassPoint, bowPoints, railPoints } from './canopy.js';
 import { shimmerTexture, propDiscTexture, beamTexture, glowSprite, dimColor } from './textures.js';
 import { buildCabin } from './cabin.js';
 import { mergeStill, mergeGeometries } from './lod.js';
@@ -45,7 +46,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     blade: std(0xffffff, { roughness: 0.6, vertexColors: true }),
     // high: nearly clear, so the cabin shows through; medium: dark tinted (there is no cabin inside)
     glass: D.cabin
-      ? new THREE.MeshStandardMaterial({ color: 0xb8d4ea, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, emissive: 0x000000, depthWrite: false, side: THREE.DoubleSide })
+      ? new THREE.MeshStandardMaterial({ color: 0xb8d4ea, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, emissive: 0x000000, depthWrite: false, side: THREE.DoubleSide })
       : new THREE.MeshStandardMaterial({ color: 0x5d7488, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.55, emissive: 0x000000, depthWrite: false, side: THREE.DoubleSide }),
     boot: std(0x26292d, { roughness: 0.85, emissive: 0x000000 }),
   };
@@ -73,55 +74,51 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   // ---- cowl front: a closed face behind the spinner (the body is not hollow), with two small cooling-air inlets
   // beside the spinner, dark inside
   {
-    const C = new THREE.Vector3(0, 1.25, Z0 - 0.004), R0 = 0.255;
+    const C = new THREE.Vector3(0, 1.25, Z0 - 0.004), R0 = SPINNER.r + 0.005;
     const face = surfacePatch((u, v) => {
       const th = u * Math.PI * 2, outer = bodyPoint(Z0, th), inner = new THREE.Vector3(R0 * Math.cos(th), 1.25 + R0 * Math.sin(th), Z0 - 0.004);
       return v < 0.75 ? outer.lerp(inner, v / 0.75) : inner.lerp(C, (v - 0.75) / 0.25);
     }, ringN, 4, new THREE.Vector3(0, 1.25, Z0 + 1));
     mesh(face, M.base, group, 'cowl-front');
+    // the intakes: rounded rectangles, dark inside, with a rim and three slats across
+    const rr = (w, h, r) => { const sh = new THREE.Shape(), x = -w / 2, y = -h / 2; sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r); sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h); sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r); sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y); return sh; };
     for (const side of [-1, 1]) {
-      const hole = new THREE.CircleGeometry(1, Math.max(10, ringN / 2)); hole.rotateY(Math.PI); hole.scale(0.045, 0.06, 1);
-      hole.translate(side * 0.318, 1.2, Z0 - 0.007);
+      const cx = side * INLET.x, cy = INLET.y;
+      const hole = new THREE.ShapeGeometry(rr(INLET.w, INLET.h, 0.025), D.cabin ? 4 : 2); hole.rotateY(Math.PI); hole.translate(cx, cy, Z0 - 0.007);
       mesh(hole, M.exit, group, 'cowl-inlet');
-      const lip = new THREE.TorusGeometry(1, 0.16, 6, Math.max(10, ringN / 2)); lip.scale(0.05, 0.066, 0.06);
-      lip.translate(side * 0.318, 1.2, Z0 - 0.007);
-      mesh(lip, M.base, group, 'cowl-inlet-lip');
+      const rimPts = rr(INLET.w + 0.012, INLET.h + 0.012, 0.03).getSpacedPoints(D.cabin ? 32 : 12).map((p) => new THREE.Vector3(cx + p.x, cy + p.y, Z0 - 0.009));
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts, true), D.cabin ? 40 : 12, 0.006, 5, true), M.base, group, 'cowl-inlet-lip');
+      for (const k of [-1, 0, 1]) {
+        const slat = new THREE.BoxGeometry(INLET.w * 0.9, 0.006, 0.01); slat.translate(cx, cy + k * INLET.h * 0.27, Z0 - 0.012);
+        mesh(slat, M.dark, group, 'cowl-inlet-slat');
+      }
     }
   }
-  // cowling seam ring (a thin dark band)
-  mesh(loft([-2.92, -2.9].map((z) => Array.from({ length: ringN }, (_, j) => bodyPoint(z, (j / ringN) * Math.PI * 2, 0.004)))), M.dark, group, 'cowl-seam');
-
-  // ---- canopy: two gull-wing cabin doors (left and right halves of the glass), hinged along the canopy's top line,
-  // that swing up and out. A dark frame runs where the glass meets the skin, a roof bar covers the middle seam.
+  // ---- canopy: a fixed windscreen and a glass hood that slides back on two rails (canopy.js). A dark frame runs
+  // round the opening where the glass meets the skin, with bows across the glass at the joint and the hood's ends.
   const edgeAt = (f, lift = 0) => canopyEdge(f).add(new THREE.Vector3(0, lift, 0));
+  const frameTube = (pts, r, closed = false, segs = D.frameSeg[0] / 4) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), Math.max(8, segs | 0), r, D.frameSeg[1], closed);
   {
     const pts = Array.from({ length: 64 }, (_, i) => edgeAt((i / 64) * Math.PI * 2, 0.006));
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), D.frameSeg[0], 0.016, D.frameSeg[1], true), M.dark, group, 'canopy-frame');
-    const zf = canopyEdge(-Math.PI / 2).z, zr = canopyEdge(Math.PI / 2).z;
-    const bar = Array.from({ length: 16 }, (_, i) => { const z = lerp(zf + 0.05, zr - 0.05, i / 15); return new THREE.Vector3(0, glassY(0, z) + 0.006, z); });
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bar), D.frameSeg[0] / 4, 0.02, D.frameSeg[1], false), M.dark, group, 'roof-bar');
-  }
-  const cabinDoors = {};
-  for (const side of [-1, 1]) {
-    const key = side < 0 ? 'left' : 'right';
-    const f0 = side > 0 ? -Math.PI / 2 : Math.PI / 2;   // right half: front -> right side -> back; left mirrored
-    const fAt = (u) => f0 + Math.PI * u * (side > 0 ? 1 : 1);
-    const a = new THREE.Vector3(0, CANOPY_TOP, CABIN.zc - 1), b = new THREE.Vector3(0, CANOPY_TOP, CABIN.zc + 1);
-    const hinge = makeHinge(group, a, b, canopyEdge(side > 0 ? 0 : Math.PI), new THREE.Vector3(side, 0.3, 0), `door-${key}`);
+    mesh(frameTube(pts, 0.016, true, D.frameSeg[0]), M.dark, group, 'canopy-frame');
     const [nu, nv] = D.canopy;
-    const glass = new THREE.Mesh(surfacePatch((u, v) => {
-      const e = canopyEdge(fAt(u)), x = e.x * v;
-      return new THREE.Vector3(x, glassY(x, e.z), e.z);
-    }, nu, nv, new THREE.Vector3(0, 1.2, CABIN.zc)), M.glass);
-    glass.name = `door-glass-${key}`; glass.renderOrder = 4;
-    hinge.add(glass);
-    const edge = Array.from({ length: 33 }, (_, i) => edgeAt(fAt(i / 32), 0.008));
-    const frame = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge), D.frameSeg[0] / 2, 0.011, D.frameSeg[1], false), M.dark);
-    frame.name = `door-frame-${key}`;
-    hinge.add(frame);
-    cabinDoors[key] = hinge;
+    const wind = mesh(glassGeometry(CANOPY_FRONT, CANOPY_SPLIT, Math.max(3, nu / 3 | 0), nv * 2), M.glass, group, 'windscreen'); wind.renderOrder = 4;
+    mesh(frameTube(bowPoints(CANOPY_SPLIT - 0.012), 0.014), M.dark, group, 'windscreen-bow');
+    for (const rail of railPoints(D.cabin ? 12 : 4)) mesh(frameTube(rail, 0.009, false, D.cabin ? 24 : 6), M.dark, group, 'canopy-rail');
+  }
+  const hood = new THREE.Group(); hood.name = 'canopy-hood'; group.add(hood);
+  {
+    const [nu, nv] = D.canopy;
+    const glass = new THREE.Mesh(glassGeometry(CANOPY_SPLIT, CANOPY_REAR, nu, nv * 2), M.glass); glass.name = 'canopy-glass'; glass.renderOrder = 4; hood.add(glass);
+    hood.add(new THREE.Mesh(frameTube(bowPoints(CANOPY_SPLIT + 0.008, 16, 0.01), 0.016), M.dark)).name = 'canopy-bow';
+    // the hood's lower edges: a frame strip along each side, so the moving part reads as one piece
+    for (const v of [0.0005, 0.9995]) {
+      const side = Array.from({ length: 17 }, (_, i) => glassPoint(i / 16, v, CANOPY_SPLIT + 0.002, CANOPY_REAR - 0.002, 0.006));
+      hood.add(new THREE.Mesh(frameTube(side, 0.012, false, D.frameSeg[0] / 3), M.dark)).name = 'canopy-sill';
+    }
   }
   anchor('doors', 0.5, 1.75, CABIN.zc);
+  anchor('canopy', 0, 2.0, (CANOPY_SPLIT + CANOPY_REAR) / 2);
 
   // ---- inside: the full cabin (high) or a dark floor patch under tinted glass (medium)
   let cabin;
@@ -185,7 +182,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     const bootRings = [];
     for (let i = 0; i <= Math.max(2, steps(3.6)); i++) {
       const s = lerp(0.9, WING.tipStart - 0.05, i / Math.max(2, steps(3.6))), c = wingChord(s), le = wingLE(s);
-      const loop = foilLoop(wingT(s), 0.02, 0, 1, Math.max(D.cabin ? 40 : 16, n)).filter(([x]) => x < 0.09);
+      const loop = foilLoop(wingT(s), 0.02, 0, 1, Math.max(D.cabin ? 40 : 16, n)).filter(([x]) => x < 0.07);
       bootRings.push(loop.map(([x, y]) => new THREE.Vector3(side * s, wingY(s) + y * c * 1.02 + (y > 0 ? 0.003 : -0.003), le + x * c - 0.003)));
     }
     boot(bootRings);
@@ -221,7 +218,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     const bootRings = [];
     for (let i = 0; i <= 4; i++) {
       const s = lerp(0.2, 1.55, i / 4), c = STAB.chord(s);
-      bootRings.push(foilLoop(0.1, 0, 0, 1, Math.max(D.cabin ? 40 : 16, n)).filter(([x]) => x < 0.1).map(([x, y]) => new THREE.Vector3(side * (0.06 + s), 1.36 + y * c * 1.08, 2.95 + s * 0.12 + x * c - 0.004)));
+      bootRings.push(foilLoop(STAB.t, 0, 0, 1, Math.max(D.cabin ? 40 : 16, n)).filter(([x]) => x < 0.08).map(([x, y]) => new THREE.Vector3(side * (STAB.x0 + s), STAB.y + y * c * 1.08, STAB.le(s) + x * c - 0.004)));
     }
     boot(bootRings);
   }
@@ -245,7 +242,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
 
   // ---- propeller: spinner, two blades, a disc when it spins fast
   const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.set(0, 1.25, -3.92); group.add(prop);
-  const spinGeo = new THREE.LatheGeometry(Array.from({ length: 12 }, (_, i) => { const t = i / 11; return new THREE.Vector2(0.25 * Math.sqrt(Math.sin(t * Math.PI / 2)), -0.46 * (1 - t)); }), D.spinnerSeg);
+  const spinGeo = new THREE.LatheGeometry(Array.from({ length: 14 }, (_, i) => { const t = i / 13; return new THREE.Vector2(SPINNER.r * Math.pow(Math.sin(t * Math.PI / 2), 0.55), -SPINNER.len * (1 - t)); }), D.spinnerSeg);   // a round, bulbous spinner
   spinGeo.rotateX(Math.PI / 2);   // lathe axis Y -> forward along -Z (tip at z = -0.46), faces outward
   spinGeo.computeVertexNormals();
   const spinner = mesh(spinGeo, M.spinner, group, 'spinner'); spinner.position.copy(prop.position);
@@ -301,6 +298,14 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     pivot.position.set(side * MAIN_S, wingSurfaceY(MAIN_S, MAIN_X, false) + 0.035, pz); group.add(pivot);
     mesh(strut(MAIN_LEG), M.metal, pivot, `strut-${key}`);
     const w = wheel(WHEEL_R, 0.12); w.name = `wheel-${key}`; w.position.set(-side * 0.055, -MAIN_LEG, 0); pivot.add(w);
+    // a wheel fairing (spat) over the top and back of the main wheel; it folds into the wing with the wheel
+    {
+      // a teardrop shell, open underneath so the tire shows and touches the ground
+      const f = new THREE.Group(); f.name = `fairing-${key}`; f.position.copy(w.position); pivot.add(f);
+      const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * 0.68);
+      shell.scale(0.1, WHEEL_R * 1.22, WHEEL_R * 2.5); shell.translate(0, 0.02, 0.05);
+      mesh(shell, M.baseDS, f, 'fairing-shell');
+    }
     const ld = new THREE.BoxGeometry(0.008, 0.5, 0.2); ld.translate(side * 0.05, -0.28, 0);   // the door on the leg
     mesh(ld, M.base, pivot, 'leg-door');
     mains[key] = pivot;
@@ -320,6 +325,12 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   const noseLeg = nosePivot.position.y - groundY - NOSE_R;
   mesh(strut(noseLeg, 0.032), M.metal, nosePivot, 'strut-nose');
   const nw = wheel(NOSE_R, 0.1); nw.name = 'wheel-nose'; nw.position.y = -noseLeg; nosePivot.add(nw);
+  {   // a shallow fairing over the top of the nose wheel (small enough to fold away with it)
+    const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * 0.42);
+    // it sits over the top and back of the wheel: folded, that side faces up into the nose well
+    shell.scale(0.07, NOSE_R * 1.15, NOSE_R * 1.5); shell.translate(0, -noseLeg + 0.01, NOSE_R * 0.55);
+    mesh(shell, M.baseDS, nosePivot, 'fairing-nose');
+  }
   const fork = new THREE.BoxGeometry(0.16, 0.05, 0.05); fork.translate(0, -noseLeg + NOSE_R * 0.95, 0); mesh(fork, M.metal, nosePivot);
   anchor('noseGear', 0, -noseLeg * 0.6, 0, nosePivot);
   const nza = NOSE_Z - 0.2, nzb = NOSE_Z + 0.9;
@@ -377,7 +388,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   // the white tail light and tail strobe sit on the rudder's trailing edge, so they swing with it
   lamp('tail', new THREE.Vector3(0, 1.48, 3.93).sub(ra), 0xffffff, 0.8, 0.04, rudder.group);
   lamp('strobeTail', new THREE.Vector3(0, 1.62, 3.98).sub(ra), 0xffffff, 1.4, 0.03, rudder.group);
-  lamp('beacon', new THREE.Vector3(0, 2.5, 3.3), 0xff1a1a, 1.4, 0.06);
+  lamp('beacon', new THREE.Vector3(0, FIN.y + FIN.span + 0.04, FIN.le(FIN.span) + 0.42 * FIN.chord(FIN.span)), 0xff1a1a, 1.4, 0.06);
   // landing light in the left wing's leading edge; taxi light on the nose gear leg (it folds away with the gear)
   const LL = 2.5;
   lamp('landing', new THREE.Vector3(-LL, wingSurfaceY(LL, 0.01, true) - 0.04, wingLE(LL) - 0.015), 0xfff6d8, 1.2, 0.06);
@@ -416,6 +427,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   function setLivery(livery, { paint, marks: marksTex, surface, pc }) {
     M.skin.map = paint; M.skin.needsUpdate = true;
     M.surface.map = surface; M.surface.needsUpdate = true;
+    tintBladeTips(bladeGeo, pc.propTip);
     M.base.color.setHex(livery.colors.base); M.baseDS.color.setHex(livery.colors.base);
     M.primary.color.setHex(pc.wingtips);
     M.fin.color.setHex(pc.fin);
@@ -445,7 +457,8 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     rudder.set(A.rudder * DEG);
     flaps.right.set(A.flaps * DEG); flaps.left.set(A.flaps * DEG);
     tab.set(A.tab * DEG);
-    cabinDoors.left.set(smooth(m.doorLeft) * LIMITS.doorDeg * DEG); cabinDoors.right.set(smooth(m.doorRight) * LIMITS.doorDeg * DEG);
+    // the hood rolls back and lifts a little to clear the body behind the cabin
+    const c = smooth(m.canopy); hood.position.set(0, c * CANOPY_SLIDE.lift, c * CANOPY_SLIDE.back);
     // lights
     for (const [name, on] of Object.entries(p.lit)) {
       const l = LAMP[name]; if (!l) continue;
@@ -466,5 +479,5 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     inflate(p.boots);
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks, pose, setLivery, materials: M, parts: { flaps, ailerons, elevators, rudder, tab, cabinDoors, boots, pitotGlow, shimmer } };
+  return { group, anchors, lamps: LAMP, groundY, jacks, pose, setLivery, materials: M, parts: { flaps, ailerons, elevators, rudder, tab, hood, boots, pitotGlow, shimmer } };
 }

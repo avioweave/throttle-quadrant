@@ -40,8 +40,8 @@ export function buildCabin(mesh, std0) {
   mesh(loft(rings, { capStart: true, capEnd: true }), lining, group, 'cabin-lining');
   const floorY = 0.98;
   box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, std(0x3d3a35, { roughness: 0.95 }), 0, floorY, (CABIN.za + CABIN.zb) / 2, group, 'cabin-floor');
-  // seats: light tan, so they catch the cabin lights
-  group.add(buildSeats(std(0xe0cba6, { roughness: 0.5 }), std(0x8a7a64, { roughness: 0.6 }), floorY));
+  // seats: dark gray upholstery
+  group.add(buildSeats(std(0x34383e, { roughness: 0.55 }), std(0x1f2226, { roughness: 0.7 }), floorY));   // dark seats
   // instrument panel (faces back toward the seats), radio stack in its middle, glareshield on top
   const [faceTex, faceGlow] = panelFaceTexture(), [radioTex, radioGlow] = radioTexture();
   const PZ = -1.93, panelMat = std(0xffffff, { map: faceTex, emissiveMap: faceGlow, emissive: 0x000000, roughness: 0.7 });

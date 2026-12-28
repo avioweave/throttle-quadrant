@@ -1,5 +1,7 @@
 # AvioWeave Hangar
 
+![AvioWeave Hangar](docs/social-preview-640.jpg)
+
 AvioWeave Hangar. Part of the AvioWeave family of browser-based flight simulator projects. AvioWeave is a collection
 of open-source libraries that connects physical flight simulator hardware to web browsers, enabling cross-platform
 cockpit integration without manufacturer-specific desktop software. The hangar holds AvioWeave's own 3D vehicle
@@ -18,7 +20,7 @@ dependency: you bring your own copy).
 
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
-| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a bubble canopy with two gull-wing cabin doors, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a closed cowl front with cooling inlets, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.2.0) |
+| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a rounded cowl with two air intakes beside a round spinner, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.3.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
@@ -54,10 +56,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.2.0
+npm install three github:lewismoten/avioweave-hangar#v0.3.0
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.2.0"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.3.0"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -68,7 +70,7 @@ files (copy `src/` anywhere you like):
   import * as THREE from 'three';
   import { buildNeedle } from './vendor/avioweave-hangar/src/index.js';
 
-  const plane = buildNeedle({ registration: 'NAVIO', pattern: 'stripes', mode: 'sim' });
+  const plane = buildNeedle({ registration: 'NAVIO', mode: 'sim' });   // the AvioWeave paint scheme
   scene.add(plane.group);                      // a THREE.LOD: three levels of detail in one object
   plane.group.position.set(0, -plane.groundY, 0);   // stand it on y = 0
 
@@ -79,7 +81,7 @@ files (copy `src/` anywhere you like):
       lights: { nav: true, beacon: true, strobe: true },
       blink: true,
       controls: { aileron: 0, elevator: 0, rudder: 0 },
-      flaps: 0, trim: 0, doors: { left: 0, right: 0 },
+      flaps: 0, trim: 0, canopy: 0,
     }, dt);
     renderer.render(scene, camera);
   }
@@ -87,7 +89,7 @@ files (copy `src/` anywhere you like):
 ```
 
 Every frame you hand `update()` what the airplane *should* be doing; the model moves its parts there at a believable
-speed (flaps take about three seconds to go all the way down, doors about a second). Leave a field out and it uses
+speed (flaps take about three seconds to go all the way down, the canopy about two seconds). Leave a field out and it uses
 the default (gear down, everything off, controls centered).
 
 ## Sim and demo modes
@@ -122,8 +124,9 @@ You don't need to have flown to use the model. Here is what each moving part and
 | **Flaps** | Panels on the back edge of the wings, near the body, that hinge down. Down, they let the wing lift more at slow speed, so the airplane can land slower and steeper. Up for cruising. | `flaps` 0 (up) .. 1 (30 degrees down) |
 | **Cowl flaps** | Two small doors under the engine cover. The engine is cooled by air flowing through the cover; opening them lets more hot air out (on the ground and in climbs), closing them keeps the engine warm in cruise. | `cowlOpen` 0 .. 1 |
 | **Landing gear** | The wheels. "Retractable" means they fold away after takeoff to cut drag: here the main wheels fold inward into the wings and the nose wheel folds back into the nose, with doors that open and close around them. | `gear.nose`, `gear.left`, `gear.right` 0 (up) .. 1 (down) |
-| **Cabin doors** | The bubble canopy is two halves that hinge up along the top, like gull wings, so people can climb in from either wing. | `doors.left`, `doors.right` 0 (shut) .. 1 (open) |
-| **Propeller** | Turned by the engine, it pulls the airplane forward. Starting, it turns slowly (the starter motor cranks it); running, it spins too fast to see, so the model shows a blurred disc with yellow tips. | `rpm` |
+| **Sliding canopy** | The clear bubble over the cockpit. The front part (the windscreen) is fixed; the rest rolls back on two rails along the top of the body so people can step in from the wing, and forward again to close. Pilots often taxi with it open a little for air. | `canopy` 0 (shut) .. 1 (open) |
+| **Wheel fairings** | Smooth covers over the wheels that cut drag. Here they are small enough to fold away with the wheels. | (always there) |
+| **Propeller** | Turned by the engine, it pulls the airplane forward. Starting, it turns slowly (the starter motor cranks it); running, it spins too fast to see, so the model shows a blurred disc. The tips are painted (white on the AvioWeave scheme, yellow on the others) so people can see a turning propeller. | `rpm` |
 | **Navigation lights** | Steady lights that show other pilots which way you are pointing: **red on the left wingtip, green on the right**, white on the tail. Seeing red on the left and green on the right means the airplane is coming toward you. | `lights.nav` |
 | **Beacon** | A red flashing light on top of the fin. It is turned on before the engine starts and means "this airplane is running, stay clear". One flash every 1.2 s (50 a minute). | `lights.beacon` (+ `blink: true` to flash) |
 | **Strobes** | Very bright white flashes on the wingtips and tail, so other aircraft can see you from far away. A quick double flash every second (60 a minute). | `lights.strobe` (+ `blink: true` to flash) |
@@ -146,8 +149,8 @@ import { buildNeedle, buildModel, MODELS, VERSION } from '@lewismoten/avioweave-
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `registration` | `'NAVIO'` | The tail number painted on both sides (see Paint). |
-| `pattern` | `'stripes'` | Body paint: `'stripes'`, `'swoosh'`, `'two-tone'`, `'ribbon'` or `'chevron'`. |
-| `wingPattern` | `'classic'` | Wing and tail paint: `'classic'`, `'tip-bands'`, `'stripes'`, `'two-tone'`, `'checker'` or `'sunburst'`. |
+| `pattern` | `'avioweave'` | Body paint: `'avioweave'` (two swooshes from the nose up into the fin), `'stripes'`, `'swoosh'`, `'two-tone'`, `'ribbon'` or `'chevron'`. |
+| `wingPattern` | `'avioweave'` | Wing and tail paint: `'avioweave'` (colored wingtips and fin top, a stripe up the fin), `'classic'`, `'tip-bands'`, `'stripes'`, `'two-tone'`, `'checker'` or `'sunburst'`. |
 | `mode` | `'sim'` | `'sim'` (realistic only) or `'demo'` (extra visuals that explain; see Sim and demo modes). |
 | `colors` | red and navy on white | `{ base, primary, accent }`, each `0xRRGGBB` or a CSS color (`'#0b6e4f'`, `'rgb(11 110 79)'`, `'navy'`). |
 | `paint` | drawn for you | A ready-made fuselage texture (`THREE.Texture`) or canvas, 1024 x 256 (see Paint). |
@@ -173,7 +176,7 @@ import { buildNeedle, buildModel, MODELS, VERSION } from '@lewismoten/avioweave-
 | `setMode('sim' \| 'demo')` / `mode` | Switch the look at once (redraws with the last state) / the current one. |
 | `livery` | The livery in use (colors as numbers). |
 | `setJacks(on)` | Show or hide the hangar stands. |
-| `anchors` | Named `Object3D`s at interesting places (`cabin`, `doors`, `propeller`, `cowl`, `pitot`, `flaps`, `ailerons`, `elevator`, `trimTab`, `rudder`, `mainGear`, `noseGear`, each light), for labels or effects. |
+| `anchors` | Named `Object3D`s at interesting places (`cabin`, `canopy`, `doors`, `propeller`, `cowl`, `pitot`, `flaps`, `ailerons`, `elevator`, `trimTab`, `rudder`, `mainGear`, `noseGear`, each light), for labels or effects. |
 | `lamps` | The light lenses and glow sprites, by name (for aiming your own spot lights). |
 | `groundY` | Height of the wheels' bottoms in the model frame. |
 | `levels` | Each level's own parts (`levels.high.parts.flaps.left` etc.), if you want to reach in. |
@@ -193,13 +196,14 @@ import { buildNeedle, buildModel, MODELS, VERSION } from '@lewismoten/avioweave-
 | `controls` | `{ aileron, elevator, rudder }` -1..1 | 0 | Full travel: ailerons 18 degrees, elevator 22, rudder 25. Each travels fully in a third of a second. |
 | `flaps` | 0..1 | 0 | 1 = 30 degrees, about 10 degrees a second. Notches are up to you (the demo uses 0, 10, 20, 30 degrees). |
 | `trim` | -1..1 | 0 | 1 = the tab 20 degrees down (nose-up trim); the elevator settles 5 degrees up with it. |
-| `doors` | `{ left, right }` 0..1, a single number for both, or `{ cabin }` | 0 | 1 = open 68 degrees. |
+| `canopy` | 0..1 | 0 | 1 = the hood rolled 62 cm back (and lifted 3.5 cm to clear the body). |
+| `doors` | a number, `{ cabin }` or `{ left, right }` | 0 | The 0.1 and 0.2 name: opens the canopy as far as the largest value. |
 | `instant` | true/false | false | Jump straight there (no travel), e.g. for the first frame. |
 
 Numbers outside a range are clamped and anything missing or nonsense falls back to the default, so `update()` never
 throws on bad input. `normState(state)` (exported) shows exactly what the model will use.
 
-`view` has `gear`, `doors` (the *gear* doors, `{ nose, left, right }`), `cabinDoors`, `rpm`, `propDisc` (0..1 blur),
+`view` has `gear`, `doors` (the *gear* doors, `{ nose, left, right }`), `canopy` (0..1), `canopyOpen`, `cabinDoors` (both = the canopy, for older code), `rpm`, `propDisc` (0..1 blur),
 `lights` (what you asked, plus `taxiShining`), `lit` (each lamp right now, including flash phase), `cowlDeg`,
 `flapDeg`, `tabDeg`, `controls`, `surfaceDeg` (real angles), `shownDeg` (drawn angles), `pitotHeat`, `deIce`,
 `propHeat`, `boots` (0 flat .. 1 inflated), `mode`, `highlights`, `livery` and `level`.
@@ -211,9 +215,9 @@ airplane inside one `THREE.LOD`, and three.js picks one each frame by distance f
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 24,914 | 120 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining), inflating de-ice boots, antennas, rim details, a 14-station sculpted propeller. |
-| `medium` | 5,390 | 66 | Same shape with about a quarter of the segments; no cabin (dark tinted glass over a dark floor instead), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number and the boots. |
-| `low` | 976 | 17 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture, the rest has colors baked in. Still moves its gear, propeller (a few-point version of the same blade), flaps, control surfaces and trim tab, and shows every light as a glow. No tail number, doors, cowl flaps, pitot tube or boots. |
+| `high` | 27,626 | 133 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining), inflating de-ice boots, wheel fairings, canopy rails, antennas, rim details, a 14-station sculpted propeller. |
+| `medium` | 5,892 | 71 | Same shape with about a quarter of the segments; no cabin (dark tinted glass over a dark floor instead), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number and the boots. |
+| `low` | 986 | 19 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture, the rest has colors baked in. Still moves its gear, propeller (a few-point version of the same blade), flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps, pitot tube, wheel fairings or boots. |
 
 Counted with the demo's starting state (gear down, nav lights and beacon on); each lit light adds a sprite or two,
 so the numbers change a little with what is switched on. `plane.lodStats()` gives the live numbers.
@@ -232,8 +236,12 @@ Guidance:
 
 - `colors.base` is the body color, `primary` the main stripe, wingtips, elevator and rudder, `accent` the thin second
   stripe (the "trim" color in paint talk). `swoosh` also paints the fin and spinner primary, `two-tone` the spinner.
-- Twelve ready-made color sets (`LIVERY_PALETTES`): the original six on light bases, each followed by one on a
-  colored base (navy, yellow, sky blue, forest green, red, silver), so stepping through them alternates.
+- Fourteen ready-made color sets (`LIVERY_PALETTES`): AvioWeave (white, navy, sky blue) first, then the original six
+  on light bases; each light set is followed by one on a colored base, so stepping through them alternates.
+- Named paint schemes (`LIVERY_PRESETS`): `AvioWeave` (the default: white with a navy and a sky-blue swoosh from
+  the nose up into the fin, matching wingtips and fin top, white spinner and propeller tips) and
+  `classic red and navy` (the 0.1 and 0.2 default: stripes, classic wings). Pass one as the livery:
+  `buildNeedle({ ...LIVERY_PRESETS[1] })`.
 - `wingPattern` paints the wings and tail: `classic` (primary tips, ailerons, elevator, rudder), `tip-bands`,
   `stripes`, `two-tone` (colored undersides), `checker` and `sunburst` (rays from the wing roots). They are drawn
   on one 1024 x 512 picture (`drawSurfacePaint`, regions in `SURFACE_REGIONS`) that every level uses.
@@ -256,7 +264,7 @@ not wired to any hardware:
 | --- | --- |
 | Space | Start / stop the engine |
 | G | Landing gear up / down |
-| D | Cabin doors open / shut |
+| D | Slide the canopy open / shut |
 | C | Cowl flaps open / shut |
 | F / Shift+F | Flaps down / up one notch |
 | ← → | Ailerons (hold) |
@@ -309,7 +317,7 @@ that nothing scrolls at 1440x760 and 1280x700, that triangle counts go strictly 
 that the level switches with camera distance, that the tail number editor redraws the marks, and that there are no
 console errors. It also checks the trim tab's travel and indicator, flash counts, sim/demo glows, boot swelling,
 camera views, panning and zooming, color sets, wing patterns and typing a tail number. It saves screenshots of each
-level, open doors, nose and propeller close-ups, the cabin, the trim tab at full travel, boots inflated and flat,
+level, the canopy open, nose and propeller close-ups, the cabin, the trim tab at full travel, boots inflated and flat,
 each wing pattern, a custom paint and the side-by-side lineup. The seat check (every seat corner inside the body)
 runs in node with three.js (`npm install` brings it in as a development dependency).
 

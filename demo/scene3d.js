@@ -6,7 +6,7 @@
 // white with red and navy stripes) in a dim hangar. Adapted from the switch panel demo's scene.js.
 // Returns null when the browser has no WebGL (main.js then shows the word list only).
 import * as THREE from 'three';
-import { buildRetractablePlane, LIVERY_PALETTES } from './vendor/avioweave-hangar/src/index.js';
+import { buildRetractablePlane, LIVERY_PALETTES, LIVERY_PRESETS } from './vendor/avioweave-hangar/src/index.js';
 import { sceneState } from './parts.js';
 
 export function webglAvailable() {
@@ -29,7 +29,8 @@ export function createView3d(figure, { livery = {} } = {}) {
   scene.add(hemi, sun, fill);
 
   // the most detailed level, always; the orange trim tab as before
-  const plane = buildRetractablePlane({ ...livery, level: 'high', mode: 'demo', trimTabColor: 0xff9f1c });   // demo mode: teaching glows
+  // the device demos keep the classic red and navy stripes (the hangar's default is now the AvioWeave scheme)
+  const plane = buildRetractablePlane({ ...LIVERY_PRESETS[1], ...livery, level: 'high', mode: 'demo', trimTabColor: 0xff9f1c });   // demo mode: teaching glows
   scene.add(plane.group);
   // the pretend airplane counts flap notches (0..3 = 0, 10, 20, 30 degrees) and trim clicks (2 degrees of tab each,
   // up to 20); the model takes flaps 0..1 (1 = 30 degrees) and trim -1..1 (1 = 20 degrees of tab)

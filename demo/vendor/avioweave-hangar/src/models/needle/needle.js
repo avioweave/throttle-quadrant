@@ -10,6 +10,7 @@
 //   plane.setLevel('high' | 'medium' | 'low' | 'auto');   plane.lodStats()
 //   plane.setLivery({ registration, pattern, wingPattern, colors });   plane.setColors({ primary: '#0a5' });
 //   plane.setRegistration('NWEAVE')
+//   plane.update({ canopy: 1 }, dt)        // slides the canopy hood back (0 = shut)
 import * as THREE from 'three';
 import { normLivery, partColors } from './livery.js';
 import { normState, restMotion, stepMotion, flashOn, surfaceAngles, bootInflation, normMode, LIMITS, clamp } from './state.js';
@@ -67,7 +68,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   let motion = restMotion(), propAngle = 0, apparent = 0, time = 0, deIceSince = -1, last = {};
   let visualMode = normMode(mode);
   const view = {
-    gear: { nose: 1, left: 1, right: 1 }, doors: { nose: 1, left: 0, right: 0 }, cabinDoors: { left: 0, right: 0 },
+    gear: { nose: 1, left: 1, right: 1 }, doors: { nose: 1, left: 0, right: 0 }, cabinDoors: { left: 0, right: 0 }, canopy: 0, canopyOpen: false,
     rpm: 0, propAngle: 0, propDisc: 0, lights: {}, lit: {}, cabin: {}, pitotHeat: false, deIce: false, propHeat: false, boots: 0,
     mode: visualMode, highlights: { pitotGlow: false, deIceGlow: false },
     cowl: 0, cowlFlap: 0, cowlDeg: 0, flaps: 0, flapDeg: 0, trim: 0, tabDeg: 0,
@@ -102,7 +103,9 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
     for (const k of built) L[k].pose(p);
     // what is shown, for apps and tests
     Object.assign(view, {
-      gear: { ...n.gear }, doors: gearDoors, cabinDoors: { left: motion.doorLeft, right: motion.doorRight },
+      gear: { ...n.gear }, doors: gearDoors,
+      // the sliding canopy: 0 shut .. 1 open (cabinDoors: the 0.1 name, both sides = the canopy)
+      canopy: motion.canopy, canopyOpen: motion.canopy > 0.98, cabinDoors: { left: motion.canopy, right: motion.canopy },
       rpm: n.rpm, propAngle, propDisc: blur,
       lights: { ...Lt, taxiShining, blink: n.blink }, lit: { ...lit }, cabin: { panel: Lt.panel, avionics: n.avionics },
       pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat, boots, mode: visualMode,

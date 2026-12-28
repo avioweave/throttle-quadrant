@@ -17,7 +17,8 @@
 //               rudder + = nose right
 //     flaps:    0 up .. 1 fully down
 //     trim:     -1 .. 1 elevator trim, + = nose up (the tab moves the other way to the elevator it trims)
-//     doors:    { left, right } 0 shut .. 1 open; a single number opens both; { cabin } works too
+//     canopy:   0 shut .. 1 open: the sliding glass hood rolls back (about 2 s for the full travel)
+//     doors:    the older name: a number, { cabin } or { left, right } opens the canopy as far as the largest
 //     instant:  true = jump straight to the asked positions (no travel time), e.g. for the first frame
 //   }
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -28,7 +29,7 @@ const signed = (x) => clamp(num(x, 0), -1, 1);
 // How far each part can move, in degrees, and how fast it travels (fraction of full travel per second).
 // trimElevatorDeg: how far the elevator itself settles when trimmed all the way (the tab holds it there).
 export const LIMITS = { flapDeg: 30, aileronDeg: 18, elevatorDeg: 22, rudderDeg: 25, trimTabDeg: 20, trimElevatorDeg: 5, doorDeg: 68, cowlDeg: 34 };
-export const RATES = { cowl: 2, flaps: 1 / 3, controls: 3, trim: 1.5, doors: 0.9 };
+export const RATES = { cowl: 2, flaps: 1 / 3, controls: 3, trim: 1.5, doors: 0.9, canopy: 0.5 };
 
 // The two visual modes every hangar model has.
 //   sim:  realistic only (what you would see on the real airplane)
@@ -63,6 +64,8 @@ export function normState(s = {}) {
     cabinBright: Math.max(0, num(s.cabinBright, 1)),
     controls: { aileron: signed(c.aileron), elevator: signed(c.elevator), rudder: signed(c.rudder) },
     flaps: unit(s.flaps), trim: signed(s.trim), doors,
+    // the sliding canopy; `doors` (the gull-wing doors of 0.1) still opens it
+    canopy: Math.max(unit(s.canopy), doors.left, doors.right),
     instant: !!s.instant,
   };
 }
@@ -71,7 +74,7 @@ export function normState(s = {}) {
 export const approach = (from, to, rate, dt) => from + clamp(to - from, -rate * Math.max(0, dt), rate * Math.max(0, dt));
 
 /** Where the moving parts are now: a fresh motion record, all at rest (closed, up, centered). */
-export const restMotion = () => ({ cowl: 0, flaps: 0, aileron: 0, elevator: 0, rudder: 0, trim: 0, doorLeft: 0, doorRight: 0 });
+export const restMotion = () => ({ cowl: 0, flaps: 0, aileron: 0, elevator: 0, rudder: 0, trim: 0, doorLeft: 0, doorRight: 0, canopy: 0 });
 
 /** One step of travel toward the normalized state `n` (from normState). Returns a new motion record. */
 export function stepMotion(m, n, dt) {
@@ -85,6 +88,7 @@ export function stepMotion(m, n, dt) {
     trim: go(m.trim, n.trim, RATES.trim),
     doorLeft: go(m.doorLeft, n.doors.left, RATES.doors),
     doorRight: go(m.doorRight, n.doors.right, RATES.doors),
+    canopy: go(m.canopy ?? 0, n.canopy, RATES.canopy),
   };
 }
 

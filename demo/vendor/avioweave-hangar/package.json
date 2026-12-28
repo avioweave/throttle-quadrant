@@ -1,6 +1,6 @@
 {
   "name": "@lewismoten/avioweave-hangar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AvioWeave Hangar: AvioWeave's own 3D vehicle models for three.js, starting with Needle, a generic low-wing trainer with retractable gear, in three levels of detail. Part of the AvioWeave family.",
   "type": "module",
   "main": "src/index.js",
