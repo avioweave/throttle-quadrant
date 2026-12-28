@@ -309,10 +309,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.2
+npm install three github:lewismoten/avioweave-hangar#v0.6.3
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.2"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.3"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -481,9 +481,71 @@ airplane inside one `THREE.LOD`, and three.js picks one each frame by distance f
 Every level shows the same colors in the same places (0.6.1): the boot bands come from one description
 (`boots.js`), the wing pictures are chosen per triangle, and test/browser-needle.mjs renders high, medium and low from
 the same camera for every scheme, wing pattern and two Fleet liveries and compares the mean color per region.
-0.6.2 is the Whorl review release plus Needle's nose, gear and tail-number paint (below). 0.6.3 adds the
-surface-detail layer (panel seams, fasteners, roughness and metalness maps, paint finishes); 0.6.4 cuts the draw
-calls and adds two far levels.
+0.6.2 was the Whorl review release plus Needle's nose, gear and tail-number paint; 0.6.3 adds the surface-detail
+layer (below); 0.6.4 cuts the draw calls and adds two far levels.
+
+### Surface detail (0.6.3)
+
+A close-up layer over the paint, separate from it, so any scheme or livery looks painted onto real panels
+(`src/models/needle/surface-detail.js`). It is generated in code at load (about half a second, once), with no image
+files.
+
+- **Maps in Needle's own uv spaces.** The fuselage map is 2048 x 512 and the wing/tail/fin map 2048 x 1024. Each has
+  a cavity channel (seams darken the paint a little), a roughness offset, a metalness channel and a normal map
+  (recessed seams, slightly raised fastener heads). The content, with positions in meters in `PANEL` and
+  `WING_PANEL`:
+  - cowl: the firewall seam at the cowl's aft edge, the upper/lower split line with quarter-turn fasteners (bare
+    stainless), and the oil door;
+  - fuselage: butt lines at 0.35, 1.6, 2.35 and 3.3 m, a lap line and the wing-root fairing edge;
+  - plates: a tail-cone inspection plate, a rough step plate and a hand-hold plate;
+  - bare metal: antenna base plates and a static port;
+  - wing: rib and spar joints, the root seam, a fuel cap with a metal rim, underside inspection plates and a rough
+    non-slip walkway on the root;
+  - tail: joints on the stabilizer and fin;
+  - light wear: staining behind the cowl's air exit, belly grime, grime by the gear.
+  Most light-aircraft rivets are flush, so none are drawn. The hinge gaps are real geometry already.
+- **Order.** Paint first, then the tail number (and its panel), then the seams. The tail number samples the same
+  fuselage map, so a seam runs through the letters the way it would through real paint.
+- **Finish per color slot.** `livery.finish = { base, primary, accent }`, each `'gloss'` (the default), `'satin'`,
+  `'matte'` or `'metallic'`; set it with `plane.setFinish({ primary: 'metallic' })`. It follows the mask under each
+  pixel (procedural patterns are drawn a second time in pure red, green and blue to get it). Charcoal & Gold has
+  metallic silver and gold. In schemes it is an optional field, `primary-finish=metallic accent-finish=metallic`
+  (only non-gloss slots are written; older v1 readers skip it). The liveries gallery's selection message may carry
+  `finish` too.
+- **Metal and rubber.** Struts, the fork, axles, hubcaps, hubs, the pitot and a polished spinner become bare metal
+  (metalness 1). Tires and boots get duller (roughness 0.92).
+- **Environment.** A small dim studio with two soft boxes, drawn in code (`environmentTexture()`, 256 x 128, nothing
+  to license), so gloss and metal show reflections.
+- **Clear coat.** Gloss and metallic paint get a clear coat (MeshPhysicalMaterial twins of the painted materials,
+  swapped in only while the layer is on). It goes on every level, not just high: its reflection changes the color a
+  little, and the LOD rule keeps colors the same at every level. Measured on an RTX 3080 Ti, swapping the skin and
+  surfaces to clear-coated physical materials made no measurable difference (3.06-3.38 ms either way), so it stays.
+- **Levels.** High gets everything. Medium gets a fainter cavity and the flat finish values (no roughness, metalness
+  or normal maps). Low gets the finish values only. Every level gets the same environment, so colors match.
+- **Switch.** Use `buildNeedle({ surfaceDetail })` (default on), `plane.setSurfaceDetail(bool)` or `view.surfaceDetail`.
+  In the demo it is the Look group's "Surface detail" box (default on; `?detail=off` starts with it off). Off is
+  pixel-identical to 0.6.2: test/browser-surface.mjs renders 0.6.2 and 0.6.3 side by side for three liveries and
+  four views and compares every pixel.
+- **Measured.**
+  - Mean airplane luminance changes at most 6 % on vs off.
+  - Seams are 9-32 levels darker than skin 6 cm away (vs at most 10 without the layer).
+  - The gloss highlight peak rises from 191 to 255.
+  - No extra draw calls; about 0.2 ms a frame on the GPU (see the release notes).
+- Whorl and Bobbin get the same layer when they are next touched (their own panel layout in their own uv space);
+  until then the switch is Needle's only (the demo box does nothing on them).
+
+### Bobbin fixes (0.6.3)
+
+- **Cage clear of the propeller.** The main hoop rings the prop plane 8 cm outside the blade tips. The spokes run from
+  the frame to a front ring 14 cm ahead of the prop plane, and straight struts at the hoop's radius join the front
+  ring, the hoop and a rear ring. The net sits on the rear ring, 16 cm behind the prop plane. test/bobbin-063.test.mjs
+  measures at 36 prop angles: the closest part is the hoop, 6.4 cm from a blade, on every level (target at least
+  5 cm). In 0.6.2 the spokes crossed the prop disc.
+- **The feet push the speed bar.** At 0 the feet rest and the bar hangs 4 cm in front of the toes. From 0 to 0.3 the
+  feet lift and the heels hook onto the bar with the knees bent. From 0.3 to 1 the knees extend and the bar goes
+  forward and down with the heels on it. Two-bone IK, the knee bending up. Measured: heel on the bar within 2 cm at
+  0.5 and 1, bone lengths constant, no step over 3.5 cm per 2 % of travel, legs clear of the seat board. The seat
+  board sits 2 cm lower to give the thighs room.
 
 ### Paint on the nose, gear and tail number (0.6.2)
 
