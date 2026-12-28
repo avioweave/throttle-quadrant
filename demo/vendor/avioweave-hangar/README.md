@@ -128,7 +128,38 @@ glider.update({ brakes: { left: 0, right: 0.3 }, speedbar: 0, rpm: 2400, lights:
 | `rpm` | 0..2700 | 0 | The paramotor's propeller; it blurs into a disc above about 1,000 rpm. |
 | `paramotor` | true/false | true | Back-mounted engine, tank, propeller and cage; without it the pilot flies a pod harness (also `setParamotor(on)` and the `paramotor` build option). |
 | `lights` | `{ nav, strobe }` | off | Small red and green lights on the cage sides and a strobe on top (on the harness and helmet without a motor). |
+| `onGround` | true/false | false | **Take off and land on foot (0.6.8).** `true` lands: the legs come down, a flare round the touchdown, the run-out, then standing with the wing laid out behind. `false` takes off: standing, running with the wing rising overhead, the feet leaving the ground, sitting back into the harness. Each takes 8 seconds and can turn round half way. In the demo: the **Take off / Land** button under the brake bar, or **G**. |
 | `blink`, `instant` | | | As for Needle. |
+
+**Takeoff and landing (0.6.8).** `view.launch` tells an app where the glider is in it:
+
+| Field | Meaning |
+| --- | --- |
+| `phase` | `ground` (standing, wing laid out; also the first second of a takeoff), `running`, `launching` (feet leaving the ground, sitting back), `flying`, `flaring` (landing: both brakes round the touchdown), `landed` (running out and stopped). `PHASES` lists them in order. |
+| `cycle` | How much of the current takeoff or landing is done, 0..1 (the demo's progress bar). |
+| `progress` | 0 standing .. 1 flying (the same number both ways); `direction` +1 taking off, -1 landing, 0 settled. |
+| `speed` | Forward ground speed in m/s: the root motion. The model stays put; a game moves it forward by this (the demo slides the ground marks back instead). |
+| `airborne`, `sit`, `flare` | 0..1: feet off the ground, seated in the harness, the landing flare. |
+
+**Your own pilot (0.6.8).** `buildBobbin({ pilot: false })` (or `setPilot(false)` at any time; the demo's **Show
+pilot** box) hides the pilot's body, head, arms and legs and keeps everything else where it was: the harness, back
+pad and seat, risers, lines, brake handles, speed bar and paramotor. Four Object3Ds say where to put your character;
+read them with `getWorldPosition()` after `update()`:
+
+| Anchor | Where |
+| --- | --- |
+| `glider.seatMount` (also `anchors.seatMount`) | Between the hips on the seat. +y runs up the reclined back (14 degrees back in flight), -z is forward. It leans with the upper body (standing, running, seated). |
+| `anchors.handleLeft`, `anchors.handleRight` | The brake handles, where the hands go; they move down as the brakes are pulled. |
+| `anchors.footBar` | The middle of the speed bar, where the heels go; it moves with `speedbar` (and hangs under the seat while standing). |
+
+`glider.crewAnchors` returns all four. Needle and Whorl draw no pilot (their `pilot` is always `false`); each has a
+`seatMount` at the pilot's seat (Needle: left front, cushion top at 1.31 m, 0.2 rad back; Whorl: right front, as
+helicopters are flown from the right) for an app to seat its own character.
+
+**The harness back (0.6.8).** The back pad sits behind the pilot's back, reclined 20 degrees (6 more than the torso,
+so it opens away from the back instead of reading as leaning in), and in front of the paramotor frame, which now sits
+12 cm further back (it was 2.5 cm from the shoulders, so the 0.6.6 pad passed through it). Tested from the side at
+every pose: test/bobbin-068.test.mjs.
 
 `view` adds `brakes`, `speedbar`, `bankDeg`, `pitchDeg`, `shownBankDeg`, `shownPitchDeg`, `trailingEdgeDrop`
 (`{ left, right }` meters), `rpm`, `propAngle`, `propDisc` and `paramotor`. Demo mode colors the line groups (A red,
@@ -138,9 +169,9 @@ further; sim mode (the default) has dark lines with orange brake lines, as real 
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | ~22,600 | ~65 | 193 rings across the span with every cell puffed out, 152 lines in cascades, a detailed pilot with visor, harness shells and reserve, engine fins and exhaust, a two-ring cage with spokes and net. |
-| `medium` | ~6,800 | ~38 | Half the rings (cells still puffed), 80 lines, a simpler pilot, fewer spokes; still parts merged. |
-| `low` | ~1,500 | ~33 | Twelve rings and a coarse airfoil wearing the same picture, 18 lines, a blocky pilot and a plain cage; it still banks, brakes and spins its propeller. |
+| `high` | ~24,500 | ~90 | 193 rings across the span with every cell puffed out, 152 lines in cascades, a detailed pilot with visor, harness shells and reserve, engine fins and exhaust, a two-ring cage with spokes and net. |
+| `medium` | ~8,000 | ~40 | Half the rings (cells still puffed), 80 lines, a simpler pilot, fewer spokes; still parts merged. |
+| `low` | ~1,600 | ~30 | Twelve rings and a coarse airfoil wearing the same picture, 18 lines, a blocky pilot and a plain cage; it still banks, brakes and spins its propeller. |
 
 Lines are drawn as one `THREE.LineSegments` per level (thin, like real lines); `lodStats()` counts meshes and sprites,
 so the lines add one draw call that is not in the table. Medium starts at 40 m and low at 110 m
@@ -309,10 +340,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.7
+npm install three github:lewismoten/avioweave-hangar#v0.6.8
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.7"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.8"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -482,8 +513,8 @@ on screen.
 | `far` | 876 | 19 | (0.6.6) The low level with its vertices clustered on a 30 cm grid (about a pixel at 200 m). Same meshes, same materials, same paint and design, lights and animation; thin parts (blades, struts, skids) keep their width; parts under 30 cm drop out. |
 | `dot` | 60 | 1 | (0.6.6; outline 0.6.7) A crude outline of the model in a few boxes (Needle: body, tail cone, wing, tailplane and fin, so it reads as the T of an airplane; Whorl: cabin, boom and the three main blades; Bobbin keeps the 20-triangle blob, which matches the paraglider's look better), two-toned like the model (each vertex takes the mean color of the surfaces facing its way, read from the paint picture or design), plus the lit lights as glows of at least 6 pixels. |
 
-Whorl: high 24,378 / 94, medium 6,404 / 63, low 1,478 / 36, far 1,006 / 29, dot 60 / 1. Bobbin: high 23,828 / 76,
-medium 7,386 / 34, low 1,540 / 29, far 1,274 / 22, dot 20 / 1 (lines hidden).
+Whorl: high 24,378 / 94, medium 6,404 / 63, low 1,478 / 36, far 1,006 / 29, dot 60 / 1. Bobbin: high 24,504 / 90,
+medium 8,038 / 40, low 1,564 / 30, far 1,316 / 23, dot 20 / 1 (lines hidden).
 
 **Switching (0.6.6).** The stage follows the model's size on screen, not raw distance: the distances (`medium` 25,
 `low` 70, `far` 200, `dot` 800 m; Bobbin 40 / 110 / 260 / 900) are for a 50-degree vertical field of view, and a
@@ -514,6 +545,14 @@ stage is an outline. Whorl: the low level's door windows follow the door's curve
 through as a white line) and the blades keep their dark color at low and far (low had no rings at the tip band, so the
 band's color ran down the whole blade). The demo's side column now runs model, paint (with the tail number), view and
 camera, then the systems, with the level-of-detail table last.
+
+**0.6.8 Bobbin.** Foot takeoff and landing (`onGround`, `view.launch` with named phases and root-motion speed; the
+demo's Take off / Land button and G), the pilot optional (`pilot: false`, `setPilot`) with `seatMount`, brake-handle
+and speed-bar anchors for an app's own character (and a `seatMount` on Needle and Whorl), the harness back pad
+reclined away from the pilot and clear of the frame, and the paramotor rebuilt from shared modules
+(`src/common/ultralight/`: launch cycle, pilot rig, powerplant) with a four-segment cage joined by sleeves, a reduction
+drive and engine mount, every frame part touching another; tests: test/bobbin-068.test.mjs, test/crew-anchors.test.mjs,
+test/browser-flight.mjs.
 
 ### Surface detail (0.6.3)
 
@@ -698,7 +737,9 @@ searchlight, { } tilt it, T centers it, 4 lights it, 1 2 3 5 6 7 nav lights, bea
 light and avionics; the side panel's LIGHT L .. LIGHT R bar shows where it points. P / W / K L / Y paint it (body
 pattern, blade tips, color set, scheme), and the camera, detail, side-by-side and tail number keys work as for Needle.
 
-Bobbin's groups: Look; Engine; Flight controls; Lights; Paint; View and camera. ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
+Bobbin's groups: Look; Engine; Flight controls; Lights; Paint; View and camera. **G takes off or lands on foot** (the
+**Take off / Land** button under the brake bar does the same; beside it the phase, e.g. `flaring 40%`, a progress bar
+and the **Show pilot** box). ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
 stops the paramotor, E takes it off or puts it back, 1 nav lights, 3 strobe; the side panel's L BRAKE .. R BRAKE bar
 shows the brakes. P / W / K L / Y paint the canopy (pattern, underside, color sets back and forth, scheme).
 

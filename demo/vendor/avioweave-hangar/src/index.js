@@ -21,7 +21,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.6.7';
+export const VERSION = '0.6.8';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -111,3 +111,4 @@ export {
 export { BOBBIN_PAINT, BOBBIN_PRESETS, CANOPY_PATTERNS, UNDERSIDE_PATTERNS, CELLS, canopyPaintAt } from './models/bobbin/paint.js';
 export { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, LIMITS as BOBBIN_LIMITS } from './models/bobbin/state.js';
 export { drawCanopy, BOBBIN_LOD_DISTANCES } from './models/bobbin/bobbin.js';
+export { PHASES, launchPhase, launchPose, LAUNCH } from './common/ultralight/launch.js';   // foot takeoff and landing (0.6.8)

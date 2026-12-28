@@ -9,6 +9,8 @@ import { glowSprite, dimColor } from '../needle/textures.js';
 import { CELLS } from './paint.js';
 import { canopyPoint, ribs, riserTops, ROWS, HANG, lerp, clamp, chord, arc } from './shape.js';
 import { brakeDrop } from './state.js';
+import { setLimb, placeBetween, kneeFor, groundAnkle } from '../../common/ultralight/rig.js';
+import { buildPowerplant } from '../../common/ultralight/powerplant.js';
 
 const DEG = Math.PI / 180;
 export const PIVOT = new THREE.Vector3(0, 4.2, 0);   // the glider banks and pitches about this point (between pilot and wing)
@@ -42,7 +44,7 @@ export function buildBobbinLevel(D) {
     suit: std(0x37404c, { roughness: 0.8 }), skin: std(0xc99a7a, { roughness: 0.7 }), dark: std(0x202327, { roughness: 0.7 }),
     metal: std(0xb4bac1, { roughness: 0.3, metalness: 0.5 }), engine: std(0x2b2e33, { roughness: 0.5, metalness: 0.4 }),
     tank: std(0xe9ecef, { roughness: 0.4, transparent: true, opacity: 0.85 }), visor: std(0x1b2a3a, { roughness: 0.1, metalness: 0.3 }),
-    blade: std(0x2a2c30, { roughness: 0.5, transparent: true }),
+    blade: std(0x2a2c30, { roughness: 0.5, transparent: true }), accentDark: std(0xc0392b, { roughness: 0.5 }),
   };
 
   // ---- canopy: a grid over span s and the airfoil loop v, painted from one picture (u = span, v = loop)
@@ -67,14 +69,33 @@ export function buildBobbinLevel(D) {
   canopyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cuv, 2));
   canopyGeo.setIndex(cidx);
   const canopy = mesh(canopyGeo, M.canopy, rig, 'canopy'); canopy.userData.keep = true;
+  // the wing on the ground (0.6.8): the whole wing and its lines rotate back about the hang point by wingDeg and
+  // anything that would go below the ground lies on it (a wing laid out behind the pilot, or sinking after landing)
+  const W = { deg: 0, groundY: -100 };
+  const HP = new THREE.Vector3(0, HANG.y, HANG.z);
+  // laid out, the wing lies on its top surface, leading edge toward the pilot: each section also folds back about its
+  // leading edge (lay, up to 84 degrees, so 180 in all); rising, it first stands up into a wall, then comes overhead
+  const layDeg = () => 84 * Math.min(1, Math.max(0, (W.deg - 30) / 66)) ** 0.8;
+  const layX = (q, s) => {
+    const b = layDeg(); if (b <= 0) return q;
+    const le = canopyPoint(s, 0, true, { bulge: 0 }), a = b * DEG, y = q.y - le.y, z = q.z - le.z;
+    return q.set(q.x, le.y + y * Math.cos(a) - z * Math.sin(a), le.z + y * Math.sin(a) + z * Math.cos(a));
+  };
+  const wingX = (q) => {
+    if (W.deg > 0) { const a = W.deg * DEG, y = q.y - HP.y, z = q.z - HP.z; q.set(q.x, HP.y + y * Math.cos(a) - z * Math.sin(a), HP.z + y * Math.sin(a) + z * Math.cos(a)); }
+    if (q.y < W.groundY + 0.03) q.y = W.groundY + 0.03;
+    return q;
+  };
   let lastShape = '';
   function shapeCanopy(m) {
-    const key = `${m.left.toFixed(4)}|${m.right.toFixed(4)}`;
+    const key = `${m.left.toFixed(4)}|${m.right.toFixed(4)}|${W.deg.toFixed(3)}|${W.groundY.toFixed(3)}`;
     if (key === lastShape) return; lastShape = key;
     const P = canopyGeo.attributes.position, a = P.array;
     for (let i = 0; i < ss.length; i++) {
       const s = ss[i], drop = brakeDrop(m, s);
-      for (let j = 0; j <= N; j++) { const q = canopyPoint(s, loopXU[j].x, loopXU[j].upper, { drop, bulge: D.bulge }); a.set([q.x, q.y, q.z], (i * (N + 1) + j) * 3); }
+      // laid out on the ground the cells are empty: no bulge, the airfoil pressed thin
+      const flat = Math.min(1, W.deg / 60);
+      for (let j = 0; j <= N; j++) { const q = canopyPoint(s, loopXU[j].x, loopXU[j].upper, { drop, bulge: D.bulge * (1 - flat) }); wingX(layX(q, s)); a.set([q.x, q.y, q.z], (i * (N + 1) + j) * 3); }
     }
     for (const [k, ring] of [[0, 0], [1, ss.length - 1]]) {
       const o = capBase + k * (N + 2), c = new THREE.Vector3();
@@ -91,11 +112,6 @@ export function buildBobbinLevel(D) {
     const m = mesh(new THREE.BoxGeometry(0.025, 1, 0.006), M.riser, rig, 'riser'); m.userData.keep = true;
     risers.push({ m, side, k });
   }
-  const placeBetween = (m, a, b, thick = null) => {
-    const d = b.clone().sub(a), len = d.length();
-    m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    m.scale.set(thick ?? 1, len, thick ?? 1);
-  };
 
   // ---- suspension lines: rows A-D cascade in groups to junctions, then down to the risers; brake lines from the
   // trailing edge to the handles. One LineSegments mesh, rebuilt when the canopy moves.
@@ -122,22 +138,22 @@ export function buildBobbinLevel(D) {
   let lineKinds = [];
   let lastLines = '', lastMode = '';
   function buildLines(m, hands, mode) {
-    const key = `${m.left.toFixed(4)}|${m.right.toFixed(4)}|${m.speedbar.toFixed(4)}|${hands.l.toArray().join()}`;
+    const key = `${m.left.toFixed(4)}|${m.right.toFixed(4)}|${m.speedbar.toFixed(4)}|${hands.l.toArray().join()}|${hands.r.toArray().join()}|${W.deg.toFixed(3)}|${W.groundY.toFixed(3)}`;
     const colors = mode === 'demo' ? LINE_DEMO : LINE_SIM;
     if (key === lastLines && mode === lastMode) return;
     lastLines = key; lastMode = mode;
     let n = 0; lineKinds = [];
     const seg = (a, b, kind) => { linePos.set([a.x, a.y, a.z, b.x, b.y, b.z], n * 6); const c = new THREE.Color(colors[kind]); lineCol.set([c.r, c.g, c.b, c.r, c.g, c.b], n * 6); lineKinds.push(kind); n++; };
     for (const side of [-1, 1]) {
-      const T = riserTops(side, m.speedbar);
+      const T = tops(side, m.speedbar);
       for (const row of rowNames) {
         const top = row === 'A' || row === 'B' ? T.a : T.r;
-        const pts = attachRibs.map((k) => { const s = R[half + side * k], drop = brakeDrop(m, s); return canopyPoint(s, ROWS[row], false, { drop, bulge: 0 }); });
+        const pts = attachRibs.map((k) => { const s = R[half + side * k], drop = brakeDrop(m, s); return wingX(layX(canopyPoint(s, ROWS[row], false, { drop, bulge: 0 }), s)); });
         for (let g = 0; g < pts.length; g += D.cascade) {
           const grp = pts.slice(g, g + D.cascade);
           if (D.cascade > 1) {
             const c = grp.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(grp.length);
-            const j = c.clone().lerp(top, 0.3);
+            const j = wingX(c.clone().lerp(top, 0.3));
             for (const p of grp) seg(p, j, row);
             seg(j, top, row);
           } else for (const p of grp) seg(p, top, row);
@@ -145,10 +161,10 @@ export function buildBobbinLevel(D) {
       }
       // brakes: trailing edge points -> two cascades -> the handle (through the rear riser's pulley)
       const hand = side < 0 ? hands.l : hands.r, pulley = T.r.clone().add(new THREE.Vector3(0, -0.05, 0.03));
-      const te = brakeRibs.map((k) => { const s = R[half + side * k], drop = brakeDrop(m, s); return canopyPoint(s, 0.995, true, { drop, bulge: 0 }); });
-      const mainJ = te.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(Math.max(1, te.length)).lerp(pulley, 0.55);
+      const te = brakeRibs.map((k) => { const s = R[half + side * k], drop = brakeDrop(m, s); return wingX(layX(canopyPoint(s, 0.995, true, { drop, bulge: 0 }), s)); });
+      const mainJ = wingX(te.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(Math.max(1, te.length)).lerp(pulley, 0.55));
       for (let g = 0; g < te.length; g += 3) {
-        const grp = te.slice(g, g + 3), c = grp.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(grp.length), j = c.clone().lerp(mainJ, 0.35);
+        const grp = te.slice(g, g + 3), c = grp.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(grp.length), j = wingX(c.clone().lerp(mainJ, 0.35));
         for (const p of grp) seg(p, j, 'brake');
         seg(j, mainJ, 'brake');
       }
@@ -158,23 +174,24 @@ export function buildBobbinLevel(D) {
     lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true;
   }
 
-  // ---- the pilot, seated in a pod harness, hands on the brake handles
+  // ---- the pilot, seated in a pod harness, hands on the brake handles. The upper body (torso, head, arms, harness
+  // back, the paramotor on the back) is one group that leans about the hips (standing, running, seated, 0.6.8);
+  // the legs are posed by IK in the rig's frame (seated: heels on the speed bar; standing and running: on the ground)
   const seg = D.seg;
-  const limb = (r, mat, name) => { const m = mesh(new THREE.CapsuleGeometry(r, 1, Math.max(2, seg / 3 | 0), seg), mat, rig, name); m.userData.keep = true; return m; };
-  const setLimb = (m, a, b, r) => {   // a capsule of radius r from a to b (the unit capsule is stretched along its length)
-    const d = b.clone().sub(a), len = Math.max(0.01, d.length());
-    m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    m.scale.set(1, (len - 0.0) / (1 + 2 * r), 1);
-  };
+  const BACK_DEG = 20;
+  const upperPivot = new THREE.Group(); upperPivot.name = 'upper-body'; rig.add(upperPivot);
+  const upper = new THREE.Group(); upperPivot.add(upper);
+  const limb = (r, mat, name, parent = rig) => { const m = mesh(new THREE.CapsuleGeometry(r, 1, Math.max(2, seg / 3 | 0), seg), mat, parent, name); m.userData.keep = true; return m; };
   const P = {
     hip: new THREE.Vector3(0, 1.1, 0.06), chest: new THREE.Vector3(0, 1.5, 0.16), neck: new THREE.Vector3(0, 1.66, 0.2), head: new THREE.Vector3(0, 1.8, 0.21),
     shoulder: (side) => new THREE.Vector3(side * 0.2, 1.58, 0.16), knee: (side) => new THREE.Vector3(side * 0.13, 1.1, -0.38), foot: (side) => new THREE.Vector3(side * 0.14, 0.74, -0.56),
   };
-  const torso = limb(0.17, M.suit, 'pilot-torso'); setLimb(torso, P.hip, P.chest, 0.17);
-  const neck = limb(0.06, M.skin, 'pilot-neck'); setLimb(neck, P.chest, P.head, 0.06);
-  const head = mesh(new THREE.SphereGeometry(0.115, seg, Math.max(4, seg * 0.7 | 0)), M.helmet, rig, 'helmet'); head.position.copy(P.head); head.scale.set(1, 1.08, 1.15); head.userData.keep = true;
+  upperPivot.position.copy(P.hip); upper.position.copy(P.hip).negate();
+  const torso = limb(0.13, M.suit, 'pilot-torso', upper); setLimb(torso, P.hip, P.chest, 0.13);   // (0.6.8: a 26 cm deep chest, was 34)
+  const neck = limb(0.06, M.skin, 'pilot-neck', upper); setLimb(neck, P.chest, P.head, 0.06);
+  const head = mesh(new THREE.SphereGeometry(0.115, seg, Math.max(4, seg * 0.7 | 0)), M.helmet, upper, 'helmet'); head.position.copy(P.head); head.scale.set(1, 1.08, 1.15); head.userData.keep = true;
   if (!D.simple) {
-    const visor = mesh(new THREE.SphereGeometry(0.118, seg, 6, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.38, Math.PI * 0.3), M.visor, rig, 'visor');
+    const visor = mesh(new THREE.SphereGeometry(0.118, seg, 6, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.38, Math.PI * 0.3), M.visor, upper, 'visor');
     visor.position.copy(P.head); visor.scale.copy(head.scale); visor.userData.keep = true;
   }
   const legs = [], podParts = [], legParts = {};
@@ -186,13 +203,26 @@ export function buildBobbinLevel(D) {
     legs.push(thigh, shin, boot); legParts[side] = { thigh, shin, boot };
   }
   const arms = { '-1': [], '1': [] };
-  for (const side of [-1, 1]) arms[side] = [limb(0.05, M.suit, 'pilot-upper-arm'), limb(0.043, M.suit, 'pilot-forearm'), mesh(new THREE.SphereGeometry(0.045, seg, 5), M.dark, rig, 'glove')];
+  for (const side of [-1, 1]) arms[side] = [limb(0.05, M.suit, 'pilot-upper-arm', upper), limb(0.043, M.suit, 'pilot-forearm', upper), mesh(new THREE.SphereGeometry(0.045, seg, D.simple ? 3 : 5), M.dark, upper, 'glove')];
   arms['-1'][2].userData.keep = arms['1'][2].userData.keep = true;
-  // harness: a seat board, a back protector, side shells and a pod around the legs; a reserve container in front
+  // the hand throttle in the right hand (paramotor only): a grip with a trigger that closes with the rpm
+  const throttle = new THREE.Group(); throttle.name = 'hand-throttle'; upper.add(throttle);
+  let trigger = new THREE.Object3D();   // (low: under a pixel at its range, left out)
+  if (!D.simple) {
+    const grip = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.11, 8), M.dark, throttle, 'throttle-grip'); grip.userData.keep = true;
+    trigger = mesh(new THREE.BoxGeometry(0.012, 0.06, 0.02), M.accentDark, throttle, 'throttle-trigger'); trigger.position.set(0, 0, -0.03); trigger.userData.keep = true;
+  }
+  // harness: a seat board (hinged at its back edge: level under the thighs seated, hanging behind the legs standing),
+  // a back protector, side shells and a pod around the legs; a reserve container in front
+  const seatHinge = new THREE.Group(); seatHinge.name = 'seat-hinge'; seatHinge.position.set(0, 1.0, 0.2); rig.add(seatHinge);
   {
-    const box = (w, h, d, mat, pos, rx = 0, name = 'harness') => { const m = mesh(new THREE.BoxGeometry(w, h, d, 1, 1, 1), mat, rig, name); m.position.copy(pos); m.rotation.x = rx; return m; };
-    box(0.44, 0.05, 0.46, M.harness, new THREE.Vector3(0, 0.98, -0.02), 0.08, 'harness-seat');   // just under the thighs
-    box(0.46, 0.62, 0.17, M.harness, new THREE.Vector3(0, 1.32, 0.3), -0.32, 'harness-back');
+    const box = (w, h, d, mat, pos, rx = 0, name = 'harness', parent = upper) => { const m = mesh(new THREE.BoxGeometry(w, h, d, 1, 1, 1), mat, parent, name); m.position.copy(pos); m.rotation.x = rx; return m; };
+    box(0.44, 0.05, 0.46, M.harness, new THREE.Vector3(0, 0.98, -0.02).sub(seatHinge.position), 0.08, 'harness-seat', seatHinge);   // just under the thighs
+    // the back pad (0.6.8): from its bottom edge just behind the hips, reclined BACK_DEG (6 degrees more than the
+    // torso), so it opens away from the pilot's back instead of reading as leaning in; in front of the paramotor
+    // frame (tests: bobbin-068)
+    const bh = 0.62, bot = new THREE.Vector3(0, 0.999, 0.225), ba = BACK_DEG * DEG;
+    box(0.46, bh, 0.1, M.harness, bot.clone().add(new THREE.Vector3(0, Math.cos(ba) * bh / 2, Math.sin(ba) * bh / 2)), ba, 'harness-back').userData.keep = true;   // (own mesh on every level: tested)
     if (!D.simple) {
       for (const side of [-1, 1]) box(0.05, 0.32, 0.5, M.harness, new THREE.Vector3(side * 0.24, 1.12, 0.05), 0.1, 'harness-side');
       // the pod (free flight only): a streamlined cocoon round the legs from the seat to past the feet; with a
@@ -208,7 +238,7 @@ export function buildBobbinLevel(D) {
       podParts.push(podMesh);
       box(0.24, 0.12, 0.2, M.dark, new THREE.Vector3(0, 1.18, -0.14), 0.2, 'reserve');
       for (const side of [-1, 1]) {   // shoulder straps up to the carabiners
-        const st = mesh(new THREE.BoxGeometry(0.04, 1, 0.012), M.dark, rig, 'strap'); placeBetween(st, new THREE.Vector3(side * 0.16, 1.55, 0.2), new THREE.Vector3(side * HANG.x, HANG.y, HANG.z));
+        const st = mesh(new THREE.BoxGeometry(0.04, 1, 0.012), M.dark, upper, 'strap'); placeBetween(st, new THREE.Vector3(side * 0.16, 1.55, 0.2), new THREE.Vector3(side * HANG.x, HANG.y, HANG.z));
       }
     }
   }
@@ -221,6 +251,7 @@ export function buildBobbinLevel(D) {
   const hipOf = (side) => P.hip.clone().add(new THREE.Vector3(side * 0.11, 0, 0));
   const L1 = hipOf(1).distanceTo(P.knee(1)), L2 = P.knee(1).distanceTo(P.foot(1));
   const BAR_REST = new THREE.Vector3(0, 0.78, -0.78);           // hanging just in front of the resting toes
+  const BAR_STOW = new THREE.Vector3(0, 0.86, 0.12);            // standing: hanging under the seat, out of the legs' way
   const reachPt = (k, down) => { const d = new THREE.Vector3(0, -down, -1).normalize(); return P.hip.clone().addScaledVector(d, k * (L1 + L2)); };
   const SOLE = new THREE.Vector3(0, -0.075 - 0.014, -0.02);      // the bar's center below the ankle when the heel is on it
   // the bar where the heels hook on (ankles at 72 % of the leg's reach, knees bent) and at full push (96 %)
@@ -236,91 +267,58 @@ export function buildBobbinLevel(D) {
     }
     return { bar: barC, feet };
   }
-  /** Two-bone IK: the knee for hip -> ankle, bending up (+y). */
-  function kneeFor(hip, ankle) {
-    const d = ankle.clone().sub(hip), len = Math.min(d.length(), L1 + L2 - 1e-4), dir = d.normalize();
-    const a = (L1 * L1 + len * len - L2 * L2) / (2 * len), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
-    const side = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3().crossVectors(dir, side).normalize();
-    if (up.y < 0) up.negate();
-    return hip.clone().addScaledVector(dir, a).addScaledVector(up, h);
-  }
-  function placeLegs(sb) {
-    const L = legPose(sb), out = { bar: L.bar, legs: {} };
+  const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, -1), Q0 = new THREE.Quaternion();
+  /** Legs for a speed bar setting and a launch pose L (sit 1 = seated as in flight; 0 = standing / running). */
+  function placeLegs(sb, L = null) {
+    const S = legPose(sb), sit = L ? L.sit : 1, out = { bar: S.bar.clone(), legs: {} };
     for (const side of [-1, 1]) {
-      const hip = hipOf(side), ankle = L.feet[side], knee = kneeFor(hip, ankle), { thigh, shin, boot } = legParts[side];
-      setLimb(thigh, hip, knee, 0.075); setLimb(shin, knee, ankle, 0.06);
-      // the boot turns with the shin (toes come up as the leg straightens)
-      const rest = P.foot(side).sub(P.knee(side)).normalize(), now = ankle.clone().sub(knee).normalize();
-      boot.position.copy(ankle); boot.quaternion.setFromUnitVectors(rest, now);
-      out.legs[side] = { hip, knee, ankle };
+      const hip = hipOf(side);
+      let ankle = S.feet[side], planted = false;
+      if (sit < 1) {
+        const g = groundAnkle(hip, side, L.groundY, L.gait + (side > 0 ? 0.5 : 0), L.run);
+        ankle = g.ankle.lerp(ankle, sit); planted = g.planted && sit === 0 && L.airborne === 0;
+      }
+      const hint = FWD.clone().lerp(UP, sit).normalize(), knee = kneeFor(hip, ankle, L1, L2, hint);
+      // a target out of reach is pulled in along the leg (kneeFor clamps), so the ankle drawn is where the shin ends
+      const shinDir = ankle.clone().sub(knee).normalize(), shown = knee.clone().addScaledVector(shinDir, L2);
+      const { thigh, shin, boot } = legParts[side];
+      setLimb(thigh, hip, knee, 0.075); setLimb(shin, knee, shown, 0.06);
+      // the boot: flat on the ground standing, turned with the shin when seated (toes come up as the leg straightens)
+      const rest = P.foot(side).sub(P.knee(side)).normalize();
+      boot.position.copy(shown); boot.quaternion.copy(Q0).slerp(new THREE.Quaternion().setFromUnitVectors(rest, shinDir), sit);
+      out.legs[side] = { hip, knee, ankle: shown, planted };
     }
+    out.bar = BAR_STOW.clone().lerp(S.bar, sit);
     return out;
   }
   anchor('pilot', 0, 1.5, 0.1);
   anchor('harness', 0, 1.1, 0.25);
+  // where your own character goes (0.6.8): the seat's hip point, leaning with the upper body (origin between the
+  // hips, +y up the torso's recline, -z forward); the brake handles; the speed bar's middle
+  const seatMount = anchor('seatMount', P.hip.x, P.hip.y, P.hip.z, upper);
+  seatMount.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), P.chest.clone().sub(P.hip).normalize());
+  const handleL = anchor('handleLeft', -0.3, 1.78, 0.08, upper), handleR = anchor('handleRight', 0.3, 1.78, 0.08, upper);
+  const footBar = anchor('footBar', 0, 0.78, -0.78);
+  // the pilot's own meshes (hidden with pilot: false): body, head, arms, legs
+  const pilotParts = [torso, neck, head, ...legs, ...arms['-1'], ...arms['1']];
+  upper.traverse((o) => { if (o.name === 'visor') pilotParts.push(o); });
+  // the brake handles: small toggles on the brake lines where the hands hold them (seen with or without a pilot)
+  const toggles = {};
+  for (const side of [-1, 1]) {
+    if (D.simple) { toggles[side] = new THREE.Object3D(); continue; }   // (low: under a pixel at its range)
+    const t = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, Math.max(4, seg / 2 | 0)), M.dark, upper, 'brake-handle'); t.userData.keep = true; toggles[side] = t;
+  }
 
-  // ---- paramotor: frame, engine, tank, propeller and the round cage, hung from the carabiners by two arms
-  const motor = new THREE.Group(); motor.name = 'paramotor'; rig.add(motor);
-  const C = new THREE.Vector3(0, 1.2, 0.66), CAGE_R = 0.7, PROP_R = 0.62, cage = { parts: [] };
-  {
-    const tube = (pts, r, mat, name, segs = 12) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), D.simple ? 3 : segs, r, D.simple ? 3 : 6), mat, motor, name);
-    for (const side of [-1, 1]) {
-      tube([new THREE.Vector3(side * 0.2, 0.74, 0.36), new THREE.Vector3(side * 0.2, 1.2, 0.38), new THREE.Vector3(side * 0.18, 1.66, 0.36)], 0.015, M.frame, 'frame');
-      // the arm: from the frame forward and up to the carabiner
-      tube([new THREE.Vector3(side * 0.2, 1.05, 0.36), new THREE.Vector3(side * 0.3, 1.2, 0.18), new THREE.Vector3(side * 0.26, 1.42, 0.04), new THREE.Vector3(side * HANG.x, HANG.y, HANG.z)], 0.014, M.frame, 'arm');
-    }
-    tube([new THREE.Vector3(-0.2, 0.9, 0.37), new THREE.Vector3(0.2, 0.9, 0.37)], 0.013, M.frame, 'frame', 2);
-    tube([new THREE.Vector3(-0.2, 1.5, 0.37), new THREE.Vector3(0.2, 1.5, 0.37)], 0.013, M.frame, 'frame', 2);
-    const eng = new THREE.CylinderGeometry(0.1, 0.11, 0.2, D.simple ? 6 : 16); eng.rotateX(Math.PI / 2); eng.translate(0, 1.18, 0.47); mesh(eng, M.engine, motor, 'engine');
-    if (!D.simple) {
-      for (let k = 0; k < 5; k++) { const fin = new THREE.BoxGeometry(0.26, 0.012, 0.12); fin.translate(0, 1.27 + k * 0.022, 0.46); mesh(fin, M.engine, motor, 'cylinder-fin'); }
-      const ex = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.08, 1.12, 0.5), new THREE.Vector3(0.22, 0.98, 0.5), new THREE.Vector3(0.18, 0.86, 0.56)]), 10, 0.025, 8);
-      mesh(ex, M.metal, motor, 'exhaust');
-    }
-    const tank = new THREE.BoxGeometry(0.34, 0.16, 0.2, 1, 1, 1); tank.translate(0, 0.76, 0.42); mesh(tank, M.tank, motor, 'fuel-tank');
-    const hubG = new THREE.CylinderGeometry(0.04, 0.05, 0.1, D.simple ? 6 : 12); hubG.rotateX(Math.PI / 2); hubG.translate(C.x, C.y, C.z - 0.06); mesh(hubG, M.metal, motor, 'prop-hub');
-    // the cage (0.6.3): nothing enters the propeller's disc. The main hoop rings the prop plane 8 cm outside the
-    // blade tips; the spokes run from the frame to a front ring 10+ cm ahead of the prop plane; straight struts join
-    // the front ring, the hoop and a rear ring outside the disc; the net is on the rear ring, 12 cm behind the
-    // blades. Each part records its centerline (cage.parts) so the clearance test measures exact distances.
-    const ZP = C.z - 0.02, ZF = ZP - 0.14, ZR = ZP + 0.16;
-    const ring = (z, r, name) => { const g = new THREE.TorusGeometry(CAGE_R, r, D.simple ? 3 : 6, D.cage.tube); g.translate(C.x, C.y, z); mesh(g, M.cage, motor, name); cage.parts.push({ kind: 'ring', name, c: new THREE.Vector3(C.x, C.y, z), R: CAGE_R, r }); };
-    ring(ZP, 0.016, 'cage-hoop');
-    if (!D.simple) { ring(ZF, 0.011, 'cage-ring-front'); ring(ZR, 0.011, 'cage-ring-rear'); }   // (far away: spokes and struts meet without the front ring)
-    const tubeBetween = (a, b, r, name) => { const sp = mesh(new THREE.CylinderGeometry(r, r, 1, 4), M.cage, motor, name); placeBetween(sp, a, b); cage.parts.push({ kind: 'segment', name, a: a.clone(), b: b.clone(), r }); };
-    for (let k = 0; k < D.cage.spokes; k++) {
-      const a = k / D.cage.spokes * Math.PI * 2, at = (r, z) => new THREE.Vector3(C.x + Math.cos(a) * r, C.y + Math.sin(a) * r, z);
-      tubeBetween(at(0.22, 0.4), at(CAGE_R, ZF), 0.008, 'cage-spoke');
-      tubeBetween(at(CAGE_R, ZF), at(CAGE_R, D.simple ? ZP : ZR), 0.007, 'cage-strut');
-    }
-    if (D.cage.rings.length) {
-      const pts = [];
-      for (const r of D.cage.rings) for (let k = 0; k < 48; k++) {
-        const a0 = k / 48 * Math.PI * 2, a1 = (k + 1) / 48 * Math.PI * 2;
-        pts.push(C.x + Math.cos(a0) * r, C.y + Math.sin(a0) * r, ZR, C.x + Math.cos(a1) * r, C.y + Math.sin(a1) * r, ZR);
-      }
-      for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; pts.push(C.x + Math.cos(a) * 0.12, C.y + Math.sin(a) * 0.12, ZR, C.x + Math.cos(a) * CAGE_R, C.y + Math.sin(a) * CAGE_R, ZR); }
-      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const net = new THREE.LineSegments(ng, new THREE.LineBasicMaterial({ color: 0x9aa1a9, transparent: true, opacity: 0.55 })); net.name = 'cage-net'; motor.add(net);
-      for (let i = 0; i < pts.length; i += 6) cage.parts.push({ kind: 'segment', name: 'cage-net', a: new THREE.Vector3(pts[i], pts[i + 1], pts[i + 2]), b: new THREE.Vector3(pts[i + 3], pts[i + 4], pts[i + 5]), r: 0.002 });
-    }
-  }
-  const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.copy(C).add(new THREE.Vector3(0, 0, -0.02)); motor.add(prop);
-  {
-    // two blades: a slim tapered, twisted shape along +x / -x
-    const st = D.simple ? 2 : 8, pos = [], idx = [];
-    for (let i = 0; i <= st; i++) {
-      const r = lerp(0.05, PROP_R, i / st), ch = lerp(0.09, 0.04, i / st), tw = lerp(30, 10, i / st) * DEG;
-      for (const [cx, t] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { const lz = cx * ch, ly = (t - 0.5) * 0.012; pos.push(r, ly * Math.cos(tw) - lz * Math.sin(tw), ly * Math.sin(tw) + lz * Math.cos(tw)); }
-    }
-    for (let i = 0; i < st; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4, c = a + 4, d = b + 4; idx.push(a, b, c, b, d, c); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    for (const turn of [0, Math.PI]) { const b = new THREE.Mesh(g, M.blade); b.name = 'prop-blade'; b.rotation.z = turn; b.material.side = THREE.DoubleSide; prop.add(b); }
-  }
-  const discMat = new THREE.MeshBasicMaterial({ color: 0x30343a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const disc = new THREE.Mesh(new THREE.RingGeometry(0.06, PROP_R, D.simple ? 12 : 40), discMat); disc.name = 'prop-disc'; disc.position.copy(prop.position); disc.visible = false; disc.userData.keep = true; motor.add(disc);
-  const propRing = new THREE.Mesh(new THREE.TorusGeometry(PROP_R, 0.012, 4, D.simple ? 12 : 48), new THREE.MeshBasicMaterial({ color: 0xff8c1a, toneMapped: false, transparent: true, opacity: 0.9 }));
-  propRing.name = 'prop-arc'; propRing.position.copy(prop.position); propRing.visible = false; propRing.userData.keep = true; motor.add(propRing);
+  // ---- paramotor (src/common/ultralight/powerplant.js): frame, engine, reduction drive, tank, propeller and the
+  // segmented cage, hung from the carabiners by two arms; it rides on the pilot's back (the upper-body group)
+  // (0.6.8) the unit sits MOTOR_BACK further back than 0.6.6 had it, so the harness's back pad fits between the
+  // pilot's reclined back and the frame (the frame came within 2.5 cm of the shoulders); the arms still end on the
+  // carabiners
+  const MOTOR_BACK = 0.12;
+  const motor = new THREE.Group(); motor.name = 'paramotor'; motor.position.z = MOTOR_BACK; upper.add(motor);
+  const C = new THREE.Vector3(0, 1.2, 0.66), CAGE_R = 0.7, PROP_R = 0.62;
+  const pp = buildPowerplant({ parent: motor, mesh, M, D, C, propR: PROP_R, cageR: CAGE_R, hang: { x: HANG.x, y: HANG.y, z: HANG.z - MOTOR_BACK } });
+  const { cage, prop, disc, propRing } = pp;
   anchor('paramotor', 0, 1.2, 0.5, motor);
 
   // ---- lights: small nav lights on the cage sides (or the harness without a motor), a strobe on top
@@ -334,12 +332,12 @@ export function buildBobbinLevel(D) {
   lamp('navLeft', new THREE.Vector3(-CAGE_R - 0.03, C.y, C.z - 0.02), 0xff2a1f, 0.5, motor);
   lamp('navRight', new THREE.Vector3(CAGE_R + 0.03, C.y, C.z - 0.02), 0x22ff55, 0.5, motor);
   lamp('strobe', new THREE.Vector3(0, C.y + CAGE_R + 0.04, C.z - 0.02), 0xffffff, 1.2, motor);
-  const free = new THREE.Group(); free.name = 'free-flight-lights'; rig.add(free);
+  const free = new THREE.Group(); free.name = 'free-flight-lights'; upper.add(free);
   lamp('navLeftHarness', new THREE.Vector3(-0.27, 1.15, 0.12), 0xff2a1f, 0.4, free);
   lamp('navRightHarness', new THREE.Vector3(0.27, 1.15, 0.12), 0x22ff55, 0.4, free);
   lamp('strobeHelmet', new THREE.Vector3(0, P.head.y + 0.14, P.head.z + 0.02), 0xffffff, 1.0, free);
 
-  if (D.merge) { mergeStill(rig); mergeStill(motor); }
+  if (D.merge) { mergeStill(rig); mergeStill(upper); mergeStill(motor); }
 
   function setLivery(livery, { canopyTex }) {
     const c = livery.colors;
@@ -352,35 +350,55 @@ export function buildBobbinLevel(D) {
   // ---- pose
   const groundY = 0;
   const hands = { l: new THREE.Vector3(), r: new THREE.Vector3() };
-  let legState = placeLegs(0);
+  const lean = new THREE.Quaternion();
+  /** A point of the upper body (its rest position) where the lean puts it, in the rig's frame. */
+  const upperX = (v) => v.clone().sub(P.hip).applyQuaternion(lean).add(P.hip);
+  const rotBack = (from, v) => { const d = v.clone().sub(from), a = W.deg * DEG; return wingX(from.clone().add(new THREE.Vector3(d.x, d.y * Math.cos(a) - d.z * Math.sin(a), d.y * Math.sin(a) + d.z * Math.cos(a)))); };
+  /** Riser tops: the carabiner rides with the upper body; the risers point at the wing (back with it on the ground). */
+  function tops(side, sb) { const T = riserTops(side, sb), hang = upperX(T.hang); return { hang, a: rotBack(hang, T.a.clone().sub(T.hang).add(hang)), r: rotBack(hang, T.r.clone().sub(T.hang).add(hang)) }; }
+  let legState = placeLegs(0), rigY = 0;
+  // rig height over the ground while the feet carry the pilot: hips 0.9 m up standing, 0.76 m running (knees bent)
+  const HIP_STAND = 0.9, HIP_RUN = 0.76;
   function pose(p) {
-    const m = p.motion;
-    // the whole glider banks (brake difference) and pitches (flare, speed bar) about PIVOT
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.attitude.pitch * DEG, 0, -p.attitude.bank * DEG, 'ZXY'));
-    rig.quaternion.copy(q); rig.position.copy(PIVOT).sub(PIVOT.clone().applyQuaternion(q));
+    const L = p.launch || { sit: 1, airborne: 1, run: 0, wingDeg: 0, lean: 0, gait: 0, flare: 0, speed: 0 };
+    const air = L.airborne;
+    const flare = L.flare || 0, m = flare > 0 ? { ...p.motion, left: Math.max(p.motion.left, flare), right: Math.max(p.motion.right, flare) } : p.motion;
+    // height: grounded, the hips stand over the feet; from the lift-off the rig climbs to its flying place (y = 0)
+    const hipH = lerp(HIP_STAND, HIP_RUN, L.run);
+    rigY = lerp(hipH - P.hip.y, 0, air);
+    // the whole glider banks (brake difference) and pitches (flare, speed bar) about PIVOT, only once flying
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.attitude.pitch * DEG * air, 0, -p.attitude.bank * DEG * air, 'ZXY'));
+    rig.quaternion.copy(q); rig.position.copy(PIVOT).sub(PIVOT.clone().applyQuaternion(q)); rig.position.y += rigY;
+    W.deg = L.wingDeg; W.groundY = air < 1 ? -rigY : -100;
     shapeCanopy(m);
-    // hands: on the brake handles by the rear risers, pulled down toward the hips
+    // the upper body leans about the hips; the seat board swings down behind the legs when standing
+    lean.setFromAxisAngle(new THREE.Vector3(1, 0, 0), L.lean * DEG); upperPivot.quaternion.copy(lean);
+    seatHinge.rotation.x = -88 * DEG * (1 - L.sit);
+    // hands: on the brake handles by the rear risers, pulled down toward the hips (in the upper body's frame)
+    const inv = lean.clone().invert();
     for (const side of [-1, 1]) {
-      const pull = side < 0 ? m.left : m.right, T = riserTops(side, m.speedbar);
-      const hand = new THREE.Vector3(side * 0.3, lerp(1.78, 1.12, pull), lerp(0.08, 0.16, pull));
-      (side < 0 ? hands.l : hands.r).copy(hand);
-      const sh = P.shoulder(side), elbow = sh.clone().lerp(hand, 0.5).add(new THREE.Vector3(side * 0.12, -0.08 + 0.08 * pull, 0.06));
+      const pull = side < 0 ? m.left : m.right, T = tops(side, m.speedbar);
+      const handU = new THREE.Vector3(side * 0.3, lerp(1.78, 1.12, pull), lerp(0.08, 0.16, pull));
+      (side < 0 ? hands.l : hands.r).copy(upperX(handU));
+      const sh = P.shoulder(side), elbow = sh.clone().lerp(handU, 0.5).add(new THREE.Vector3(side * 0.12, -0.08 + 0.08 * pull, 0.06));
       const [ua, fa, gl] = arms[side];
-      setLimb(ua, sh, elbow, 0.05); setLimb(fa, elbow, hand, 0.043); gl.position.copy(hand);
-      // risers: from the carabiner up to the line attachment, the front one shortened by the speed bar
+      setLimb(ua, sh, elbow, 0.05); setLimb(fa, elbow, handU, 0.043); gl.position.copy(handU);
+      (side < 0 ? handleL : handleR).position.copy(handU); toggles[side].position.copy(handU).add(new THREE.Vector3(0, -0.03, 0));
+      if (side > 0) { throttle.position.copy(handU).add(new THREE.Vector3(0.01, -0.02, -0.01)); throttle.rotation.x = 0.4; trigger.rotation.x = -0.5 * Math.min(1, p.rpm / 2700); }
       for (const r of risers) if (r.side === side) placeBetween(r.m, T.hang, r.k === 'a' ? T.a : T.r);
+      void inv;
     }
-    legState = placeLegs(m.speedbar); speedbar.position.copy(legState.bar);
+    legState = placeLegs(m.speedbar, { ...L, groundY: -rigY }); speedbar.position.copy(legState.bar); footBar.position.copy(legState.bar);
+    legState.rigY = rigY;
     buildLines(m, hands, p.mode);
     // paramotor
-    motor.visible = p.paramotor; free.visible = !p.paramotor;
-    for (const m of podParts) m.visible = !p.paramotor;
-    for (const m of legs) m.visible = !!(p.paramotor || D.simple);
-    prop.rotation.z = -p.propAngle;
-    prop.children.forEach((b) => { b.visible = p.propBlur < 0.97; });
-    M.blade.opacity = 1 - 0.8 * p.propBlur;
-    disc.visible = p.propBlur > 0.01; discMat.opacity = 0.45 * p.propBlur;
-    propRing.visible = p.mode === 'demo' && p.paramotor && p.rpm > 0;
+    motor.visible = p.paramotor; free.visible = !p.paramotor; throttle.visible = p.paramotor;
+    for (const pm of podParts) pm.visible = !p.paramotor && L.sit >= 1;
+    for (const lg of legs) lg.visible = !!(p.paramotor || D.simple || L.sit < 1);
+    // no pilot (0.6.8): hide the body; the harness, risers, lines, handles and speed bar keep their places
+    if (p.pilot === false) for (const pm of pilotParts) pm.visible = false;
+    else for (const pm of pilotParts) if (!legs.includes(pm)) pm.visible = true;
+    pp.pose({ propAngle: p.propAngle, propBlur: p.propBlur, demoArc: p.mode === 'demo' && p.paramotor && p.rpm > 0 });
     for (const [name, l] of Object.entries(LAMP)) {
       const base = name.replace(/Harness|Helmet/, ''), lit = !!p.lit[base];
       if (l.lens) l.lens.material.color.setHex(lit ? l.color : dimColor(l.color));
@@ -390,7 +408,7 @@ export function buildBobbinLevel(D) {
 
   return {
     group, anchors, lamps: LAMP, groundY, pose, setLivery, materials: M,
-    parts: { rig, canopy, lines, motor, prop, disc, propRing, risers, speedbar, free, cage, lineKinds: () => lineKinds.slice() },
+    parts: { rig, upper: upperPivot, canopy, lines, motor, prop, disc, propRing, risers, speedbar, free, cage, structure: pp.structure, throttle, seat: seatHinge, lineKinds: () => lineKinds.slice(), lineSegments: () => { const out = []; const a = lineGeo.attributes.position.array; for (let i = 0; i < lineGeo.drawRange.count / 2; i++) out.push([new THREE.Vector3(a[i * 6], a[i * 6 + 1], a[i * 6 + 2]), new THREE.Vector3(a[i * 6 + 3], a[i * 6 + 4], a[i * 6 + 5])]); return out; } },
     legs: () => legState, legLengths: { thigh: L1, shin: L2 }, PROP_R,
     lineCount: () => lineGeo.drawRange.count / 2,
   };

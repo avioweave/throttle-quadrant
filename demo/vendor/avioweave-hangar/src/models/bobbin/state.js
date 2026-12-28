@@ -9,6 +9,8 @@
 //     paramotor: true (default) = the back-mounted motor, propeller and cage are fitted; false = free flight
 //     lights:   { nav, strobe }   true / false (small nav lights on the cage, a strobe on top)
 //     blink:    true = the strobe flashes at the real rate (Needle's FLASH table)
+//     onGround: true = on the ground, standing (a landing runs there); false (default) = flying (a takeoff runs
+//               there). The foot-launch cycle takes 8 s either way and turns round if asked half way (0.6.8)
 //     instant:  true = jump straight to the asked positions
 //   }
 import { clamp, approach } from '../needle/state.js';
@@ -33,7 +35,7 @@ export function normBobbinState(s = {}) {
     rpm: clamp(num(s.rpm, 0), 0, LIMITS.maxRpm),
     paramotor: s.paramotor === undefined ? true : !!s.paramotor,
     lights: Object.fromEntries(LIGHT_NAMES.map((k) => [k, !!L[k]])),
-    blink: !!s.blink, instant: !!s.instant,
+    blink: !!s.blink, instant: !!s.instant, onGround: !!s.onGround,
   };
 }
 

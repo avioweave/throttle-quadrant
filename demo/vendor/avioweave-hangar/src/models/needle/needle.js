@@ -34,13 +34,19 @@ import { Z0, Z1, WING } from './shape.js';
 const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 
 /** The dot stage's outline (0.6.7): forward body, tail cone, wing slab, tailplane and fin; 60 triangles. */
+/** A seat attachment frame for your own character (0.6.8): origin at the hip point on the cushion, +y up the seat
+ * back's recline, -z forward. Added to the model's group, so it moves with the model. */
+function seatMountAt(parent, [x, y, z], reclineRad) {
+  const o = new THREE.Object3D(); o.name = 'seatMount'; o.position.set(x, y, z); o.rotation.x = reclineRad; parent.add(o); return o;
+}
+
 const needleSilhouette = () => [
   { size: [1.05, 1.1, 4.0], at: [0, 1.15, -1.5] }, { size: [0.6, 0.75, 3.4], at: [0, 1.25, 2.2] },
   { size: [WING.span * 2, 0.16, 1.45], at: [0, WING.y0 + 0.05, -0.75] },
   { size: [3.3, 0.09, 0.45], at: [0, 1.31, 3.2] }, { size: [0.1, 1.3, 0.65], at: [0, 2.07, 3.3] },
 ];
 
-export function buildNeedle({ registration, pattern, wingPattern, colors, fairing, spinner, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true, surfaceDetail = true, finish } = {}) {
+export function buildNeedle({ pilot = false, registration, pattern, wingPattern, colors, fairing, spinner, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true, surfaceDetail = true, finish } = {}) {
   const liveryU = liveryUniforms();   // shared by every level's skin and surfaces (mask liveries)
   const detailShared = sharedDetail();   // surface detail on / off and the finish per slot (surface-detail.js)
   // the levels, plus far and dot on the low level, switched by screen size (src/common/lod-model.js, 0.6.6)
@@ -198,7 +204,11 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
   setLevel(level);
   setJacks(jacks);
   update({ instant: true }, 0);
+  // the pilot's seat (left front, SEATS in cabin.js): cushion top 1.31 m, hips 12 cm ahead of the back; 0.2 rad recline
+  const seatMount = seatMountAt(lod, [-0.21, 1.32, -0.93], 0.2); main.anchors.seatMount = seatMount; void pilot;
   const api = {
+    /** Needle draws no pilot (pilot is always false): seat your own character at seatMount. */
+    pilot: false, setPilot: () => false, seatMount, crewAnchors: { seatMount },
     model: 'needle', wearsLiveries: true, liveryType: 'airplane', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY,
     update, setLivery, view, setLevel, lodStats, setJacks, setMode, setDesign, applyDesign, setDesignColors,
     get design() { return design; }, get designAtlas() { return designAtlas; }, liveryUniforms: liveryU,

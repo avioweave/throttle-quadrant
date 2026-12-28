@@ -17,7 +17,7 @@ import { registrationMarksTexture } from '../needle/textures.js';
 import { chooseRegistrationStyle, paintShares } from '../../common/registration.js';
 import { WHORL_PAINT, TIP_COLORS } from './paint.js';
 import { buildWhorlLevel, WHORL_DETAIL, REG } from './build.js';
-import { openings, Z0, Z1, paintU } from './shape.js';
+import { openings, Z0, Z1, paintU, CABIN_ZONE } from './shape.js';
 import {
   normWhorlState, restWhorl, stepWhorl, rotorRpm, coning, discTilt, bladeCyclic, searchlightAngles, rotorBlur, flashOn, normMode, ROTOR,
 } from './state.js';
@@ -67,12 +67,18 @@ function discTexture(tips, tail = false) {
 
 /** The dot stage's outline (0.6.7): cabin, tail boom and the three main blades (thin slats, not a disc: a disc
  * covers far more sky than the blades do); 60 triangles. */
+/** A seat attachment frame for your own character (0.6.8): origin at the hip point on the cushion, +y up the seat
+ * back's recline, -z forward. Added to the model's group, so it moves with the model. */
+function seatMountAt(parent, [x, y, z], reclineRad) {
+  const o = new THREE.Object3D(); o.name = 'seatMount'; o.position.set(x, y, z); o.rotation.x = reclineRad; parent.add(o); return o;
+}
+
 const whorlSilhouette = () => [
   { size: [1.4, 1.5, 4.0], at: [0, 1.4, -0.5] }, { size: [0.26, 0.5, 5.2], at: [0, 1.9, 4.0] },
   ...[0, 1, 2].map((k) => { const a = k * 2 * Math.PI / 3; return { size: [4.6, 0.04, 0.3], rotY: -a, at: [Math.cos(a) * 2.6, 2.72, -0.05 - Math.sin(a) * 2.6] }; }),
 ];
 
-export function buildWhorl({ registration, pattern, second, wingPattern, colors, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
+export function buildWhorl({ pilot = false, registration, pattern, second, wingPattern, colors, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
   const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv]), { levels, distances: lodDistances, far: { silhouette: whorlSilhouette } });
   const { lod, L, built } = lodm;
   const main = L[built[0]];
@@ -148,7 +154,11 @@ export function buildWhorl({ registration, pattern, second, wingPattern, colors,
   setLivery({ registration, pattern, second: second ?? wingPattern, colors });
   lodm.setLevel(level);
   update({ instant: true }, 0);
+  // the pilot's seat (right front: helicopters are flown from the right): cushion top 0.39 m over the cabin floor
+  const seatMount = seatMountAt(lod, [0.34, CABIN_ZONE.floor + 0.4, -0.82], 0.12); main.anchors.seatMount = seatMount; void pilot;
   return {
+    /** Whorl draws no pilot (pilot is always false): seat your own character at seatMount. */
+    pilot: false, setPilot: () => false, seatMount, crewAnchors: { seatMount },
     ...noLiveryApi('Whorl', 'helicopter'),   // Fleet helicopter designs need UV islands on Whorl first
     model: 'whorl', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY, floorY: main.groundY,
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setJacks() {},

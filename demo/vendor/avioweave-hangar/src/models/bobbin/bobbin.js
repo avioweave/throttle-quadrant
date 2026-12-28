@@ -16,6 +16,7 @@ import { BOBBIN_PAINT, CELLS, canopyPaintAt } from './paint.js';
 import { buildBobbinLevel, BOBBIN_DETAIL } from './build.js';
 import { MOUTH, ARC, HANG } from './shape.js';
 import { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, flashOn, normMode } from './state.js';
+import { stepLaunch, launchPose, gaitRate } from '../../common/ultralight/launch.js';
 
 export const BOBBIN_LOD_DISTANCES = { medium: 40, low: 110, far: 260, dot: 900 };
 const TEX_W = 1024, TEX_H = 512;
@@ -46,8 +47,8 @@ export function drawCanopy(g, { pattern, second, colors }) {
 }
 
 // (Bobbin's dot stays the two-tone blob: a box outline of the arc wing measured further from the low level's look)
-export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
-  const lodm = makeLod('bobbin', (lv) => buildBobbinLevel(BOBBIN_DETAIL[lv]), { levels, distances: { ...BOBBIN_LOD_DISTANCES, ...lodDistances } });
+export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = true, pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
+  const lodm = makeLod('bobbin', (lv) => buildBobbinLevel(BOBBIN_DETAIL[lv]), { levels, distances: { ...BOBBIN_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.36 } });   // (0.6.8: the paramotor's parts; 36 cm is still about a pixel at 260 m)
   const { lod, L, built } = lodm;
   const main = L[built[0]];
 
@@ -65,6 +66,8 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
   }
 
   let motion = restBobbin(), propAngle = 0, time = 0, last = {}, visualMode = normMode(mode), fitted = !!paramotor;
+  let launch = { progress: 1, direction: 0 }, gait = 0.175, landed = false;   // flying; gait phase starts with one foot mid-stance
+  let showPilot = pilot !== false;
   const view = { model: 'bobbin', brakes: { left: 0, right: 0 }, speedbar: 0, mode: visualMode, level: 'high', livery: null };
   function update(s = {}, dt = 0) {
     dt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
@@ -78,7 +81,15 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
     const strobe = n.lights.strobe && flashOn('strobe', time, n.blink);
     const lit = { navLeft: n.lights.nav, navRight: n.lights.nav, strobe };
     const att = attitude(motion, visualMode), real = attitude(motion, 'sim'), blur = propBlur(rpm);
-    const p = { motion, attitude: att, paramotor: fitted, rpm, propAngle, propBlur: blur, lit, mode: visualMode, time };
+    // the foot-launch cycle (src/common/ultralight/launch.js): progress 0 standing .. 1 flying
+    const before = launch;
+    launch = stepLaunch(launch.progress, n.onGround, dt, undefined, n.instant);
+    if (launch.progress <= 0 && before.direction < 0) landed = true;   // a landing reached the ground (instant: 'ground')
+    if (launch.direction > 0) landed = false;
+    const LP = launchPose(launch.progress, launch.direction, landed);
+    if (launch.progress <= 0.12) gait = 0.175;   // standing: feet square, ready to step off
+    else gait = (gait + gaitRate(LP.speed) * dt) % 1;
+    const p = { motion, attitude: att, paramotor: fitted, rpm, propAngle, propBlur: blur, lit, mode: visualMode, time, launch: { ...LP, gait }, pilot: showPilot };
     for (const k of built) L[k].pose(p);
     Object.assign(view, {
       brakes: { left: motion.left, right: motion.right }, speedbar: motion.speedbar,
@@ -88,11 +99,17 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
       lights: { ...n.lights, blink: n.blink }, lit: { ...lit }, mode: visualMode,
       highlights: { lineColors: visualMode === 'demo', propArc: visualMode === 'demo' && fitted && rpm > 0 },
       level: lodm.stage(),
+      // the launch for apps and games: phase, progress, and the root motion to move the model by (m/s forward)
+      pilot: showPilot,
+      launch: { phase: LP.phase, progress: +LP.progress.toFixed(4), cycle: +LP.cycle.toFixed(4), direction: launch.direction, onGround: n.onGround, speed: +LP.speed.toFixed(3), airborne: +LP.airborne.toFixed(3), flare: +LP.flare.toFixed(3), sit: +LP.sit.toFixed(3), gait: +gait.toFixed(4) },
     });
     return view;
   }
   function setMode(m) { visualMode = normMode(m); update({ ...last, instant: false }, 0); return visualMode; }
   function setParamotor(on) { fitted = !!on; update({ ...last, paramotor: fitted }, 0); return fitted; }
+  /** Show or hide the pilot (0.6.8). Hidden, the harness, lines, risers, brake handles and speed bar stay in their
+   * rest places, and seatMount / handleLeft / handleRight / footBar say where to put your own character. */
+  function setPilot(on) { showPilot = on !== false; update({ ...last, instant: false }, 0); return showPilot; }
 
   setLivery({ pattern, second: second ?? wingPattern, colors });
   lodm.setLevel(level);
@@ -100,7 +117,13 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
   return {
     ...noLiveryApi('Bobbin', 'paraglider'),   // Fleet paraglider designs need UV islands on Bobbin first
     model: 'bobbin', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY, floorY: 0,
-    update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setParamotor, setJacks() {},
+    update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setParamotor, setPilot, setJacks() {},
+    get pilot() { return showPilot; },
+    /** Where a character goes (0.6.8): the seat's hip point (seatMount: origin between the hips, +y up the reclined
+     * back, -z forward), the brake handles and the speed bar's middle. Object3Ds that move with the glider; read their
+     * world positions with getWorldPosition after update(). */
+    get seatMount() { return main.anchors.seatMount; },
+    get crewAnchors() { const a = main.anchors; return { seatMount: a.seatMount, handleLeft: a.handleLeft, handleRight: a.handleRight, footBar: a.footBar }; },
     paint: BOBBIN_PAINT,
     paintParts: () => paintParts(L[built[0]].group),
     get mode() { return visualMode; }, get level() { return lodm.stage(); }, stages: lodm.stages.slice(), lodStages: lodm, get levelChoice() { return lodm.choice; },
