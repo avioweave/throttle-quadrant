@@ -12,20 +12,25 @@ import {
 } from './shape.js';
 import { propDiscTexture, glowSprite } from './textures.js';
 import { bladeGeometry, tintBladeTips } from './prop.js';
-import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, glassGeometry } from './canopy.js';
+import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
+import { fixture } from './lights.js';
+import { addLiveryShader } from '../../common/livery-design.js';
+import { NOSE_END } from './livery-uv.js';
 
 const DEG = Math.PI / 180;
-const FIXED = { glass: 0x24303b, metal: 0xc9ced5, tire: 0x3c4046, dark: 0x2a2e33 };
+const FIXED = { glass: 0x24303b, metal: 0xc9ced5, tire: 0x3c4046, dark: 0x2a2e33, lensClear: 0xdfe6ec, navRed: 0xc0241c, navGreen: 0x1f9a40, beaconRed: 0xb01a1a };
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
-export function buildLow({ trimTabColor = null } = {}) {
+export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   const group = new THREE.Group(); group.name = 'needle-low';
   const anchors = {}, LAMP = {};
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05 });
   const surf = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.05 });
   const tabMat = trimTabColor == null ? surf : new THREE.MeshStandardMaterial({ color: trimTabColor, roughness: 0.5 });
+  skin.userData.livery = 'skin'; surf.userData.livery = 'surface';   // mask liveries (livery-uv.js)
+  if (liveryU) { addLiveryShader(skin, liveryU); addLiveryShader(surf, liveryU); }
   const colored = [];   // { geometry, keys } for recoloring when the livery changes
   // give a geometry a color key ('spinner' or one of FIXED) and drop its uv
   const key = (g, k) => { g.deleteAttribute('uv'); g.userData.keys = new Array(g.attributes.position.count).fill(k); return g; };
@@ -38,7 +43,8 @@ export function buildLow({ trimTabColor = null } = {}) {
   const combine = (geos) => { const g = mergeGeometries(geos); g.userData.keys = geos.flatMap((x) => x.userData.keys); g.computeVertexNormals(); return paintable(g); };
 
   // ---- fuselage: 8 sides, 7 stations, capped at both ends, keeps the paint texture
-  const rings = Array.from({ length: 7 }, (_, i) => lerp(Z0, Z1, i / 6)).map((z) => Array.from({ length: 8 }, (_, j) => bodyPoint(z, (j / 8) * Math.PI * 2 + Math.PI / 8)));
+  // plus a ring at the cowl's aft edge (the nose / body seam of a mask livery)
+  const rings = [...Array.from({ length: 7 }, (_, i) => lerp(Z0, Z1, i / 6)), NOSE_END].sort((a, b) => a - b).map((z) => Array.from({ length: 8 }, (_, j) => bodyPoint(z, (j / 8) * Math.PI * 2 + Math.PI / 8)));
   const fuse = new THREE.Mesh(loft(rings, { capStart: true, capEnd: true, uv: paintUV }), skin); fuse.name = 'fuselage'; group.add(fuse);
 
   // ---- canopy and spinner: one vertex-colored mesh
@@ -129,21 +135,27 @@ export function buildLow({ trimTabColor = null } = {}) {
   const discMat = new THREE.MeshBasicMaterial({ map: propDiscTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const disc = new THREE.Mesh(new THREE.CircleGeometry(0.97, 12), discMat); disc.position.z = -0.12; disc.visible = false; prop.add(disc);
 
-  // ---- lights: glow sprites only (a little bigger, so they still show from far away)
-  const lamp = (name, pos, color, size, parent = group) => {
-    const glow = glowSprite(color, size * 1.4); glow.position.copy(pos); parent.add(glow);
+  // ---- lights: the same fixtures as the other levels (lights.js), coarse and with their colors baked in (clear
+  // covers read as pale glass, the red and green lamps inside them, the red beacon dome), plus a glow when lit
+  const fixtures = [];
+  const lamp = (name, kind, pos, color, size, parent = group, side = 1, lampKey = 'lensClear') => {
+    const f = fixture(kind, { seg: 4, side, coarse: true });
+    if (parent === group) for (const [g, k] of [[f.cover, 'lensClear'], [f.base, 'dark'], [lampKey !== 'lensClear' ? f.lamp : null, lampKey]]) if (g && (k !== 'lensClear' || g === f.cover || kind === 'beacon')) { g.translate(pos.x, pos.y, pos.z); fixtures.push(key(g, k)); }
+    const glow = glowSprite(color, size * 1.4); glow.position.copy(pos).add(f.lampAt); parent.add(glow);
     LAMP[name] = { glow, color };
   };
   const tipZ = (k) => wingLE(WING.span) + k * wingChord(WING.span);
-  lamp('navLeft', new THREE.Vector3(-WING.span - 0.01, wingY(WING.span), tipZ(0.22)), 0xff2a1f, 0.9);
-  lamp('navRight', new THREE.Vector3(WING.span + 0.01, wingY(WING.span), tipZ(0.22)), 0x22ff55, 0.9);
-  lamp('strobeLeft', new THREE.Vector3(-WING.span - 0.01, wingY(WING.span) + 0.02, tipZ(0.5)), 0xffffff, 1.6);
-  lamp('strobeRight', new THREE.Vector3(WING.span + 0.01, wingY(WING.span) + 0.02, tipZ(0.5)), 0xffffff, 1.6);
-  lamp('tail', new THREE.Vector3(0, 1.48, 3.93).sub(ra), 0xffffff, 0.8, rudder.group);
-  lamp('strobeTail', new THREE.Vector3(0, 1.62, 3.98).sub(ra), 0xffffff, 1.4, rudder.group);
-  lamp('beacon', new THREE.Vector3(0, 2.5, 3.3), 0xff1a1a, 1.4);
-  lamp('landing', new THREE.Vector3(-2.5, wingSurfaceY(2.5, 0.01, true) - 0.04, wingLE(2.5) - 0.015), 0xfff6d8, 1.2);
-  lamp('taxi', new THREE.Vector3(0, -noseLeg * 0.42, -0.07), 0xffe8bc, 0.6, nosePivot);
+  lamp('navLeft', 'nav', new THREE.Vector3(-WING.span + 0.005, wingY(WING.span), tipZ(0.12)), 0xff2a1f, 0.9, group, -1, 'navRed');
+  lamp('navRight', 'nav', new THREE.Vector3(WING.span - 0.005, wingY(WING.span), tipZ(0.12)), 0x22ff55, 0.9, group, 1, 'navGreen');
+  lamp('strobeLeft', 'strobe', new THREE.Vector3(-WING.span + 0.003, wingY(WING.span) + 0.004, tipZ(0.58)), 0xffffff, 1.6, group, -1);
+  lamp('strobeRight', 'strobe', new THREE.Vector3(WING.span - 0.003, wingY(WING.span) + 0.004, tipZ(0.58)), 0xffffff, 1.6, group, 1);
+  lamp('tail', 'tail', new THREE.Vector3(0, 1.48, 3.91).sub(ra), 0xffffff, 0.8, rudder.group);
+  lamp('strobeTail', 'tail', new THREE.Vector3(0, 1.64, 3.95).sub(ra), 0xffffff, 1.4, rudder.group);
+  lamp('beacon', 'beacon', new THREE.Vector3(0, FIN.y + FIN.span - 0.005, FIN.le(FIN.span) + 0.42 * FIN.chord(FIN.span)), 0xff1a1a, 1.4, group, 1, 'beaconRed');
+  const LL = 2.5, leAt = (side) => new THREE.Vector3(side * LL, wingY(LL) + 0.012 * wingChord(LL), wingLE(LL) + 0.012);
+  lamp('landing', 'landing', leAt(-1), 0xfff6d8, 1.2);
+  lamp('taxi', 'taxi', leAt(1), 0xffe8bc, 0.8);
+  { const m = new THREE.Mesh(combine(fixtures), mat); m.name = 'light-fixtures'; group.add(m); fixtures.forEach((g) => g.dispose()); }
 
   function setLivery(livery, { paint, surface, pc }) {
     skin.map = paint; skin.needsUpdate = true;
@@ -173,9 +185,9 @@ export function buildLow({ trimTabColor = null } = {}) {
     rudder.set(A.rudder * DEG);
     parts.flaps.right.set(A.flaps * DEG); parts.flaps.left.set(A.flaps * DEG);
     tab.set(A.tab * DEG);
-    const c = p.motion.canopy, cs = c * c * (3 - 2 * c); hood.position.set(0, cs * CANOPY_SLIDE.lift, cs * CANOPY_SLIDE.back);
+    const o = hoodOffset(p.motion.canopy); hood.position.set(0, o.y, o.z);
     for (const [name, on] of Object.entries(p.lit)) if (LAMP[name]) LAMP[name].glow.visible = !!on;
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, parts: { ...parts, rudder, tab, hood } };
+  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, placeMarks: () => {}, parts: { ...parts, rudder, tab, hood } };
 }

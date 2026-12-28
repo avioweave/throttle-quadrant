@@ -7,16 +7,44 @@
 //   plane.update({ gear: { nose: 1, left: 1, right: 1 }, lights: { nav: true } }, dt);
 import { buildNeedle } from './models/needle/needle.js';
 import { MODES } from './models/needle/state.js';
+import { LIVERY_PATTERNS, WING_PATTERNS, LIVERY_PRESETS } from './models/needle/livery.js';
+import { buildWhorl } from './models/whorl/whorl.js';
+import { WHORL_PAINT } from './models/whorl/paint.js';
+import { buildBobbin } from './models/bobbin/bobbin.js';
+import { BOBBIN_PAINT } from './models/bobbin/paint.js';
 
-export const VERSION = '0.3.0';
+import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
+export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
+export { liverySpot, islandOf, islandUV, addLiveryUV, NOSE_END } from './models/needle/livery-uv.js';
+export const VERSION = '0.5.2';
+
+/** Needle's paint, declared for the shared paint system (src/common/paint.js). */
+export const NEEDLE_PAINT = {
+  roles: {
+    base: ['fuselage', 'wings', 'stabilizer', 'fin', 'cowl', 'wheel fairings', 'gear doors'],
+    stripe: ['body stripe', 'wingtips', 'elevator', 'rudder', 'fin top', 'spinner (swoosh, two-tone)'],
+    accent: ['thin body stripe', 'wing and fin pinstripes'],
+  },
+  patternLabel: 'Body',
+  patterns: LIVERY_PATTERNS,
+  second: { label: 'Wings', patterns: WING_PATTERNS },
+  presets: LIVERY_PRESETS.map((p) => ({ ...p, second: p.wingPattern })),
+  registration: true,
+  // AeroWeave mask liveries (src/common/livery-design.js) as an extra option: plane.applyDesign(url) or
+  // setDesign(designFromJson(json, url), await loadLiveryAtlas(design)); setDesign(null) for the patterns again.
+  livery: { format: 'aeroweave-mask-v1', surfaces: LIVERY_SURFACES, assets: Object.keys(LIVERY_ASSETS), bodyID: true },
+};
 
 /**
- * Every model in the hangar: id -> { name, kind, description, modes, build(options) }. More vehicle types may come
- * later. The shared contract every model follows:
- *   build({ registration, pattern, wingPattern, colors, mode, level, ... }) -> { group, update(state, dt), view,
- *     setMode('sim' | 'demo'), mode, setLevel(level), lodStats(), setLivery(livery), ... }
- *   mode 'sim' = realistic visuals only; 'demo' = extra visuals that explain what is happening.
- *   update() takes the state described in models/needle/state.js; a model ignores fields it has no part for.
+ * Every model in the hangar: id -> { name, kind, description, modes, paint, build(options) }. The shared contract
+ * every model follows:
+ *   build({ registration, pattern, second (Needle: wingPattern), colors, mode, level, levels, ... }) -> { group,
+ *     update(state, dt), view, setMode('sim' | 'demo'), mode, setLevel(level), lodStats(), setLivery(livery),
+ *     livery, groundY, bounds, ... }
+ *   mode 'sim' = realistic visuals only (the default); 'demo' = extra visuals that explain what is happening.
+ *   update() takes the model's own state (see its state.js); a model ignores fields it has no part for.
+ *   paint: which parts take the base, stripe and accent colors, the patterns, the second pattern list and the named
+ *     schemes (validated by paintProblems in src/common/paint.js). The color sets (PALETTES) are shared by all.
  */
 export const MODELS = {
   needle: {
@@ -24,7 +52,24 @@ export const MODELS = {
     kind: 'airplane',
     modes: MODES,
     description: 'A generic low-wing single-engine trainer with retractable tricycle landing gear.',
+    paint: NEEDLE_PAINT,
     build: buildNeedle,
+  },
+  whorl: {
+    name: 'Whorl',
+    kind: 'helicopter',
+    modes: MODES,
+    description: 'A generic light single-engine helicopter: three-blade main rotor, tail rotor, skids, hinged and sliding doors, a steerable searchlight.',
+    paint: WHORL_PAINT,
+    build: buildWhorl,
+  },
+  bobbin: {
+    name: 'Bobbin',
+    kind: 'paraglider',
+    modes: MODES,
+    description: 'A generic paraglider: an arched ram-air canopy with open cells, cascading lines, a pilot in a pod harness and an optional paramotor with a round cage.',
+    paint: BOBBIN_PAINT,
+    build: buildBobbin,
   },
 };
 
@@ -35,7 +80,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle };
+export { buildNeedle, buildWhorl, buildBobbin };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -49,3 +94,14 @@ export {
   flashesPerMinute, BOOT_CYCLE, bootInflation,
 } from './models/needle/state.js';
 export { LOD_LEVELS, DEFAULT_LOD_DISTANCES, levelName, countDraw } from './models/needle/lod.js';
+export {
+  PAINT_ROLES, ROLE_KEY, roleColor, PALETTES, normColors, paintProblems, normModelLivery, stepList, SIDE_PATTERNS, sideBands, sidePaintAt,
+  drawSidePaint,
+} from './common/paint.js';
+export { WHORL_PAINT, WHORL_PATTERNS, WHORL_PRESETS, TIP_PATTERNS, TIP_COLORS } from './models/whorl/paint.js';
+export {
+  ROTOR, SEARCHLIGHT, normWhorlState, restWhorl, stepWhorl, rotorRpm, coning, discTilt, searchlightAngles, rotorBlur,
+} from './models/whorl/state.js';
+export { BOBBIN_PAINT, BOBBIN_PRESETS, CANOPY_PATTERNS, UNDERSIDE_PATTERNS, CELLS, canopyPaintAt } from './models/bobbin/paint.js';
+export { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, LIMITS as BOBBIN_LIMITS } from './models/bobbin/state.js';
+export { drawCanopy, BOBBIN_LOD_DISTANCES } from './models/bobbin/bobbin.js';

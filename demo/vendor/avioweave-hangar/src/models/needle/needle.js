@@ -12,6 +12,8 @@
 //   plane.setRegistration('NWEAVE')
 //   plane.update({ canopy: 1 }, dt)        // slides the canopy hood back (0 = shut)
 import * as THREE from 'three';
+import { liveryUniforms, setLiveryUniforms, loadLiveryDesign, loadLiveryAtlas, bodyIdRect } from '../../common/livery-design.js';
+import { addLiveryUV, marksPlacement } from './livery-uv.js';
 import { normLivery, partColors } from './livery.js';
 import { normState, restMotion, stepMotion, flashOn, surfaceAngles, bootInflation, normMode, LIMITS, clamp } from './state.js';
 import { LOD_LEVELS, DEFAULT_LOD_DISTANCES, DETAIL, levelName, countDraw } from './lod.js';
@@ -28,8 +30,9 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   const dist = { ...DEFAULT_LOD_DISTANCES, ...lodDistances };
   const lod = new THREE.LOD(); lod.name = 'needle';
   const L = {};
+  const liveryU = liveryUniforms();   // shared by every level's skin and surfaces (mask liveries)
   for (const name of built) {
-    L[name] = name === 'low' ? buildLow({ trimTabColor }) : buildDetailed(DETAIL[name], { trimTabColor });
+    L[name] = name === 'low' ? buildLow({ trimTabColor, liveryU }) : buildDetailed(DETAIL[name], { trimTabColor, liveryU });
     lod.addLevel(L[name].group, built[0] === name ? 0 : dist[name]);
   }
   const main = L[built[0]];   // anchors and lamps come from the most detailed level that was built
@@ -46,6 +49,35 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
     own = [marks, surface]; if (paintTex !== paintSrc) own.push(paintTex);
     view.livery = { ...livery, marks: pc.marks };
     return livery;
+  }
+
+  // ---- mask liveries (AeroWeave designs, src/common/livery-design.js): an extra option over the paint above.
+  // design = designFromJson(livery.json) / loadLiveryDesign(url); atlas = loadLiveryAtlas(design) (a page). The
+  // procedural paint keeps running underneath (its colors become the design's, for the parts a design does not
+  // cover: cowl, fairings, gear doors take the base color); setDesign(null) brings the pattern back.
+  let design = null, designAtlas = null, beforeDesign = null, uvReady = false;
+  function setDesign(d = null, atlas = null) {
+    if (d && !atlas) throw new Error('setDesign needs the mask atlas: await loadLiveryAtlas(design) first, or use applyDesign');
+    if (d) {
+      if (!uvReady) { for (const k of built) addLiveryUV(L[k].group); uvReady = true; }
+      if (!design) beforeDesign = livery.colors;
+      design = d; designAtlas = atlas;
+      setLiveryUniforms(liveryU, d, atlas);
+      setLivery({ ...livery, colors: { ...d.colors } });
+      const rect = bodyIdRect(d, 'left');
+      for (const k of built) L[k].placeMarks(rect ? marksPlacement(rect) : null);
+    } else if (design) {
+      setLiveryUniforms(liveryU, null); design = null; designAtlas = null;
+      setLivery({ ...livery, colors: beforeDesign });
+      for (const k of built) L[k].placeMarks(null);
+    }
+    view.design = design ? { id: design.id, name: design.name } : null;
+    return design;
+  }
+  /** Load a livery.json URL (or take a design) and its masks, then show it. Resolves to the design. */
+  async function applyDesign(src) {
+    const d = typeof src === 'string' ? await loadLiveryDesign(src) : src;
+    return setDesign(d, await loadLiveryAtlas(d));
   }
 
   // ---- level of detail
@@ -131,7 +163,8 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   update({ instant: true }, 0);
   const api = {
     model: 'needle', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY,
-    update, setLivery, view, setLevel, lodStats, setJacks, setMode,
+    update, setLivery, view, setLevel, lodStats, setJacks, setMode, setDesign, applyDesign,
+    get design() { return design; }, liveryUniforms: liveryU,
     get mode() { return visualMode; },
     get level() { return currentLevel(); }, get levelChoice() { return chosen; },
     get livery() { return livery; },

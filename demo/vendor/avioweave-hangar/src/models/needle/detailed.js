@@ -9,17 +9,21 @@ import {
   TAB, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft, surfacePatch, makeHinge, surfaceUV, SPINNER, INLET,
 } from './shape.js';
 import { bladeGeometry, tintBladeTips } from './prop.js';
-import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, glassGeometry, glassPoint, bowPoints, railPoints } from './canopy.js';
+import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry, glassPoint, bowPoints, railPoints } from './canopy.js';
 import { shimmerTexture, propDiscTexture, beamTexture, glowSprite, dimColor } from './textures.js';
 import { buildCabin } from './cabin.js';
+import { fixture } from './lights.js';
+import { addLiveryShader } from '../../common/livery-design.js';
+import { NOSE_END } from './livery-uv.js';
 import { mergeStill, mergeGeometries } from './lod.js';
 import { LIMITS } from './state.js';
+import { luminance } from './livery.js';
 
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
 const DEG = Math.PI / 180;
 
-export function buildDetailed(D, { trimTabColor = null } = {}) {
+export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   const group = new THREE.Group();
   group.name = 'needle-' + D.name;
   const anchors = {};
@@ -34,7 +38,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   const M = {
     skin: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05 }),
     base: std(0xffffff), baseDS: std(0xffffff, { side: THREE.DoubleSide }), primary: std(0xffffff), fin: std(0xffffff),
-    spinner: std(0xcccccc, { metalness: 0.6, roughness: 0.3 }),
+    spinner: std(0xcccccc, { metalness: 0.6, roughness: 0.3, emissive: 0x000000 }),
     // struts and hubs: light and only a little metallic (with no environment map, shiny metal looks black)
     metal: std(0xc9ced5, { metalness: 0.3, roughness: 0.38 }), dark: std(0x2a2e33, { roughness: 0.8 }),
     tire: std(0x474c53, { roughness: 0.85 }), rim: std(0xe9edf1, { roughness: 0.4, metalness: 0.15 }),
@@ -55,6 +59,8 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   // ---- fuselage (paint uv from the rest position, per the livery contract)
   const ringN = D.ringN, zs = [];
   for (let i = 0; i <= D.zSteps; i++) zs.push(lerp(Z0, Z1, i / D.zSteps));
+  // a ring exactly at the cowl's aft edge, so no triangle spans the nose and body islands of a mask livery
+  if (!zs.some((z) => Math.abs(z - NOSE_END) < 0.03)) { zs.push(NOSE_END); zs.sort((a, b) => a - b); }
   const rings = zs.map((z) => Array.from({ length: ringN }, (_, j) => bodyPoint(z, (j / ringN) * Math.PI * 2)));
   const fuseGeo = loft(rings, { capEnd: true, uv: paintUV });
   if (D.cabin) {
@@ -110,11 +116,11 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   {
     const [nu, nv] = D.canopy;
     const glass = new THREE.Mesh(glassGeometry(CANOPY_SPLIT, CANOPY_REAR, nu, nv * 2), M.glass); glass.name = 'canopy-glass'; glass.renderOrder = 4; hood.add(glass);
-    hood.add(new THREE.Mesh(frameTube(bowPoints(CANOPY_SPLIT + 0.008, 16, 0.01), 0.016), M.dark)).name = 'canopy-bow';
+    mesh(frameTube(bowPoints(CANOPY_SPLIT + 0.008, 16, 0.01), 0.016), M.dark, hood, 'canopy-bow');
     // the hood's lower edges: a frame strip along each side, so the moving part reads as one piece
     for (const v of [0.0005, 0.9995]) {
       const side = Array.from({ length: 17 }, (_, i) => glassPoint(i / 16, v, CANOPY_SPLIT + 0.002, CANOPY_REAR - 0.002, 0.006));
-      hood.add(new THREE.Mesh(frameTube(side, 0.012, false, D.frameSeg[0] / 3), M.dark)).name = 'canopy-sill';
+      mesh(frameTube(side, 0.012, false, D.frameSeg[0] / 3), M.dark, hood, 'canopy-sill');
     }
   }
   anchor('doors', 0.5, 1.75, CABIN.zc);
@@ -278,11 +284,14 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   const WHEEL_R = 0.21, NOSE_R = 0.17;
   const wheel = (r, w) => {
     const g = new THREE.Group();
-    const tire = new THREE.TorusGeometry(r * 0.7, r * 0.3, D.tireSeg, D.wheelSeg); tire.rotateY(Math.PI / 2); mesh(tire, M.tire, g);
-    // a light rim on both faces, so the wheels read against a dark hangar
-    const hub = new THREE.CylinderGeometry(r * 0.5, r * 0.5, w * 1.02, Math.max(8, D.wheelSeg * 0.75 | 0)); hub.rotateZ(Math.PI / 2); mesh(hub, M.rim, g);
-    if (D.cabin) for (const sx of [-1, 1]) {
-      const edge = new THREE.TorusGeometry(r * 0.52, r * 0.045, 6, D.wheelSeg); edge.rotateY(Math.PI / 2); edge.translate(sx * w * 0.5, 0, 0); mesh(edge, M.rim, g);
+    const tire = new THREE.TorusGeometry(r * 0.7, r * 0.3, D.tireSeg, D.wheelSeg); tire.rotateY(Math.PI / 2); mesh(tire, M.tire, g, 'tire');
+    // the rim sits inside the tire's sidewalls (flush, never wider than the tire) with a shallow hubcap dome on
+    // each face, centered on the axle
+    const face = r * 0.21, hub = new THREE.CylinderGeometry(r * 0.5, r * 0.5, face * 2, Math.max(8, D.wheelSeg * 0.75 | 0)); hub.rotateZ(Math.PI / 2); mesh(hub, M.rim, g, 'rim');
+    for (const sx of [-1, 1]) {
+      const cap = new THREE.SphereGeometry(r * 0.26, Math.max(8, D.wheelSeg / 2 | 0), 4, 0, Math.PI * 2, 0, Math.PI / 2);
+      cap.scale(1, 0.22, 1); cap.rotateZ(-sx * Math.PI / 2); cap.translate(sx * face, 0, 0);
+      mesh(cap, M.metal, g, 'hubcap');
     }
     return g;
   };
@@ -298,12 +307,13 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     pivot.position.set(side * MAIN_S, wingSurfaceY(MAIN_S, MAIN_X, false) + 0.035, pz); group.add(pivot);
     mesh(strut(MAIN_LEG), M.metal, pivot, `strut-${key}`);
     const w = wheel(WHEEL_R, 0.12); w.name = `wheel-${key}`; w.position.set(-side * 0.055, -MAIN_LEG, 0); pivot.add(w);
+    { const ax = new THREE.CylinderGeometry(0.018, 0.018, 0.06, 8); ax.rotateZ(Math.PI / 2); ax.translate(-side * 0.02, -MAIN_LEG, 0); mesh(ax, M.metal, pivot, 'axle'); }
     // a wheel fairing (spat) over the top and back of the main wheel; it folds into the wing with the wheel
     {
       // a teardrop shell, open underneath so the tire shows and touches the ground
       const f = new THREE.Group(); f.name = `fairing-${key}`; f.position.copy(w.position); pivot.add(f);
       const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * 0.68);
-      shell.scale(0.1, WHEEL_R * 1.22, WHEEL_R * 2.5); shell.translate(0, 0.02, 0.05);
+      shell.scale(0.082, WHEEL_R * 1.22, WHEEL_R * 2.5);   // narrow enough to fold inside the wing shell.translate(0, 0.02, 0.05);
       mesh(shell, M.baseDS, f, 'fairing-shell');
     }
     const ld = new THREE.BoxGeometry(0.008, 0.5, 0.2); ld.translate(side * 0.05, -0.28, 0);   // the door on the leg
@@ -323,7 +333,10 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   nosePivot.position.set(0, 0.98, NOSE_Z); group.add(nosePivot);
   const groundY = mains.left.position.y - MAIN_LEG - WHEEL_R;   // where the main tires touch
   const noseLeg = nosePivot.position.y - groundY - NOSE_R;
-  mesh(strut(noseLeg, 0.032), M.metal, nosePivot, 'strut-nose');
+  // the oleo strut stops above the tire; a fork crown and two fork legs reach down either side of the wheel to the
+  // axle (nothing passes through the wheel)
+  const crownY = -noseLeg + NOSE_R + 0.045;
+  mesh(strut(-crownY, 0.032), M.metal, nosePivot, 'strut-nose');
   const nw = wheel(NOSE_R, 0.1); nw.name = 'wheel-nose'; nw.position.y = -noseLeg; nosePivot.add(nw);
   {   // a shallow fairing over the top of the nose wheel (small enough to fold away with it)
     const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * 0.42);
@@ -331,7 +344,16 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     shell.scale(0.07, NOSE_R * 1.15, NOSE_R * 1.5); shell.translate(0, -noseLeg + 0.01, NOSE_R * 0.55);
     mesh(shell, M.baseDS, nosePivot, 'fairing-nose');
   }
-  const fork = new THREE.BoxGeometry(0.16, 0.05, 0.05); fork.translate(0, -noseLeg + NOSE_R * 0.95, 0); mesh(fork, M.metal, nosePivot);
+  {
+    const legX = 0.075, crown = new THREE.CylinderGeometry(0.03, 0.03, legX * 2 + 0.03, D.strutSeg); crown.rotateZ(Math.PI / 2); crown.translate(0, crownY, 0);
+    mesh(crown, M.metal, nosePivot, 'fork-crown');
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.CylinderGeometry(0.014, 0.017, crownY + noseLeg, D.strutSeg); leg.translate(sx * legX, (crownY - noseLeg) / 2, 0);
+      mesh(leg, M.metal, nosePivot, 'fork-leg');
+    }
+    const axle = new THREE.CylinderGeometry(0.014, 0.014, legX * 2 + 0.03, 8); axle.rotateZ(Math.PI / 2); axle.translate(0, -noseLeg, 0);
+    mesh(axle, M.metal, nosePivot, 'axle');
+  }
   anchor('noseGear', 0, -noseLeg * 0.6, 0, nosePivot);
   const nza = NOSE_Z - 0.2, nzb = NOSE_Z + 0.9;
   mesh(surfacePatch((u, v) => { const z = lerp(nza, nzb, v); return new THREE.Vector3(lerp(-0.13, 0.13, u), section(z).bot - 0.006, z); }, P(8), P(8)), M.well, group, 'nose-well');
@@ -353,47 +375,75 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   jack(0, 3.0, section(3.0).bot);
 
   // ---- pitot tube under the left wing, poking out ahead of the leading edge
-  const PS = 3.05, pitot = new THREE.Group(); pitot.name = 'pitot';
-  const ppz = wingLE(PS) + 0.3 * wingChord(PS);
-  pitot.position.set(-PS, wingSurfaceY(PS, 0.3, false), ppz); group.add(pitot);
-  const pitotMat = std(0xb9c0c8, { metalness: 0.8, roughness: 0.3, emissive: 0x000000 });
-  const mast = new THREE.BoxGeometry(0.02, 0.13, 0.1); mast.translate(0, -0.06, 0); mesh(mast, pitotMat, pitot);
-  const tubeLen = 0.3 * wingChord(PS) + 0.34;
-  const tube = new THREE.CylinderGeometry(0.016, 0.016, tubeLen, D.strutSeg); tube.rotateX(Math.PI / 2); tube.translate(0, -0.12, -tubeLen / 2 + 0.05);
-  mesh(tube, pitotMat, pitot);
-  const pitotTip = new THREE.Vector3(0, -0.12, -tubeLen + 0.05);
-  anchor('pitot', 0, -0.12, -tubeLen * 0.6, pitot);
+  const PS = 3.05, PX = 0.12, pitot = new THREE.Group(); pitot.name = 'pitot';
+  const ppz = wingLE(PS) + PX * wingChord(PS);
+  pitot.position.set(-PS, wingSurfaceY(PS, PX, false), ppz); group.add(pitot);
+  // only a little metallic: with no environment map, shiny metal renders near black and the mast vanishes, leaving
+  // the tube looking like a loose rod under the wing
+  const pitotMat = std(0xc3c9d0, { metalness: 0.25, roughness: 0.4, emissive: 0x000000 });
+  // the mast: a faired blade screwed to the skin just behind the de-ice boot (its root sinks 3 cm into the wing so no
+  // gap shows), swept forward so its foot is ahead of the leading edge: seen from above or below, the tube visibly
+  // hangs from it instead of floating
+  const PITOT_DROP = 0.1, FOOT = -(PX * wingChord(PS) + 0.02);
+  const mast = new THREE.BoxGeometry(1, 1, 1); {
+    const mp = mast.attributes.position;
+    for (let i = 0; i < mp.count; i++) {
+      const top = mp.getY(i) > 0, x = mp.getX(i), z = mp.getZ(i);
+      // 18 cm chord and 3 cm thick at the root, 7 cm by 2 cm at the foot
+      mp.setXYZ(i, x * (top ? 0.03 : 0.02), top ? 0.03 : -PITOT_DROP, top ? z * 0.18 : FOOT + 0.02 + z * 0.07);
+    }
+    mast.computeVertexNormals();
+  }
+  mesh(mast, pitotMat, pitot, 'pitot-mast');
+  // the tube: from the mast's foot forward about 20 cm past the leading edge, a slightly fatter head at the front
+  const tubeLen = 0.26, tubeBack = FOOT + 0.05;
+  const tube = new THREE.CylinderGeometry(0.017, 0.017, tubeLen, D.strutSeg); tube.rotateX(Math.PI / 2); tube.translate(0, -PITOT_DROP, tubeBack - tubeLen / 2);
+  mesh(tube, pitotMat, pitot, 'pitot-tube');
+  const head = new THREE.CylinderGeometry(0.018, 0.021, 0.07, D.strutSeg); head.rotateX(Math.PI / 2); head.translate(0, -PITOT_DROP, tubeBack - tubeLen + 0.03);
+  mesh(head, pitotMat, pitot, 'pitot-head');
+  const pitotTip = new THREE.Vector3(0, -PITOT_DROP, tubeBack - tubeLen);
+  anchor('pitot', 0, -PITOT_DROP, tubeBack - tubeLen * 0.6, pitot);
   let shimmer = null;
   if (D.shimmer) {
     shimmer = new THREE.Sprite(new THREE.SpriteMaterial({ map: shimmerTexture(), transparent: true, depthWrite: false, opacity: 0.9, toneMapped: false }));
-    shimmer.scale.set(0.3, 0.42, 1); shimmer.position.set(0, -0.02, -tubeLen * 0.55); shimmer.visible = false; pitot.add(shimmer);
+    shimmer.scale.set(0.3, 0.42, 1); shimmer.position.set(0, -PITOT_DROP + 0.1, tubeBack - tubeLen * 0.55); shimmer.visible = false; pitot.add(shimmer);
   }
-  const pitotGlow = glowSprite(0xff7a2a, 0.5); pitotGlow.position.copy(pitotTip).add(new THREE.Vector3(0, 0, 0.12)); pitot.add(pitotGlow);
+  const pitotGlow = glowSprite(0xff7a2a, 0.5); pitotGlow.position.copy(pitotTip).add(new THREE.Vector3(0, 0, 0.06)); pitot.add(pitotGlow);
 
   // ---- outside lights: a lens that's always there, a glow sprite when lit
   const LAMP = {};
-  const lamp = (name, pos, color, size, lensR = 0.045, parent = group) => {
-    const lens = mesh(new THREE.SphereGeometry(lensR, D.lens[0], D.lens[1]), new THREE.MeshBasicMaterial({ color: dimColor(color), toneMapped: false }), parent, name + '-lens');
-    lens.position.copy(pos); lens.userData.keep = true;
-    const glow = glowSprite(color, size); glow.position.copy(pos); parent.add(glow);
-    const core = glowSprite(color, size * 0.42, THREE.NormalBlending); core.position.copy(pos); parent.add(core);   // shows in daylight
-    LAMP[name] = { lens, glow, core, color, parent };
-    anchor(name, pos.x, pos.y, pos.z, parent);
+  // each light is a real fixture (lights.js): a clear cover, the lamp inside (dim when off, its color when on) and a
+  // glow when lit. kind = nav | strobe | tail | beacon | landing | taxi
+  const clear = new THREE.MeshStandardMaterial({ color: 0xf0f5f9, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, depthWrite: false });
+  const lamp = (name, kind, pos, color, size, parent = group, side = 1) => {
+    const f = fixture(kind, { seg: D.lens[0], side });
+    const at = (g) => { g.translate(pos.x, pos.y, pos.z); return g; };
+    // the lamp mesh sits at the lamp's own position (apps read lamps[name].lens.getWorldPosition to aim spot lights)
+    f.lamp.translate(-f.lampAt.x, -f.lampAt.y, -f.lampAt.z);
+    const lens = mesh(f.lamp, new THREE.MeshBasicMaterial({ color: dimColor(color), toneMapped: false }), parent, name + '-lens'); lens.userData.keep = true;
+    lens.position.copy(pos).add(f.lampAt);
+    if (f.base) mesh(at(f.base), M.dark, parent, name + '-base').userData.keep = true;
+    if (f.reflector) mesh(at(f.reflector), M.metal, parent, name + '-reflector').userData.keep = true;
+    if (f.cover) { const c = mesh(at(f.cover), clear, parent, name + '-cover'); c.userData.keep = true; c.renderOrder = 4; }
+    const lp = pos.clone().add(f.lampAt);
+    const glow = glowSprite(color, size); glow.position.copy(lp); parent.add(glow);
+    const core = glowSprite(color, size * 0.42, THREE.NormalBlending); core.position.copy(lp); parent.add(core);   // shows in daylight
+    LAMP[name] = { lens, glow, core, color, parent, position: lp };
+    anchor(name, lp.x, lp.y, lp.z, parent);
   };
   const tipZ = (k) => wingLE(WING.span) + k * wingChord(WING.span);
-  lamp('navLeft', new THREE.Vector3(-WING.span - 0.01, wingY(WING.span), tipZ(0.22)), 0xff2a1f, 0.9);
-  lamp('navRight', new THREE.Vector3(WING.span + 0.01, wingY(WING.span), tipZ(0.22)), 0x22ff55, 0.9);
-  lamp('strobeLeft', new THREE.Vector3(-WING.span - 0.01, wingY(WING.span) + 0.02, tipZ(0.5)), 0xffffff, 1.6, 0.035);
-  lamp('strobeRight', new THREE.Vector3(WING.span + 0.01, wingY(WING.span) + 0.02, tipZ(0.5)), 0xffffff, 1.6, 0.035);
+  lamp('navLeft', 'nav', new THREE.Vector3(-WING.span + 0.005, wingY(WING.span), tipZ(0.12)), 0xff2a1f, 0.9, group, -1);
+  lamp('navRight', 'nav', new THREE.Vector3(WING.span - 0.005, wingY(WING.span), tipZ(0.12)), 0x22ff55, 0.9, group, 1);
+  lamp('strobeLeft', 'strobe', new THREE.Vector3(-WING.span + 0.003, wingY(WING.span) + 0.004, tipZ(0.58)), 0xffffff, 1.6, group, -1);
+  lamp('strobeRight', 'strobe', new THREE.Vector3(WING.span - 0.003, wingY(WING.span) + 0.004, tipZ(0.58)), 0xffffff, 1.6, group, 1);
   // the white tail light and tail strobe sit on the rudder's trailing edge, so they swing with it
-  lamp('tail', new THREE.Vector3(0, 1.48, 3.93).sub(ra), 0xffffff, 0.8, 0.04, rudder.group);
-  lamp('strobeTail', new THREE.Vector3(0, 1.62, 3.98).sub(ra), 0xffffff, 1.4, 0.03, rudder.group);
-  lamp('beacon', new THREE.Vector3(0, FIN.y + FIN.span + 0.04, FIN.le(FIN.span) + 0.42 * FIN.chord(FIN.span)), 0xff1a1a, 1.4, 0.06);
-  // landing light in the left wing's leading edge; taxi light on the nose gear leg (it folds away with the gear)
-  const LL = 2.5;
-  lamp('landing', new THREE.Vector3(-LL, wingSurfaceY(LL, 0.01, true) - 0.04, wingLE(LL) - 0.015), 0xfff6d8, 1.2, 0.06);
-  lamp('taxi', new THREE.Vector3(0, -noseLeg * 0.42, -0.07), 0xffe8bc, 0.6, 0.04, nosePivot);
-  const taxiBox = new THREE.BoxGeometry(0.1, 0.07, 0.06); taxiBox.translate(0, -noseLeg * 0.42, -0.03); mesh(taxiBox, M.metal, nosePivot);
+  lamp('tail', 'tail', new THREE.Vector3(0, 1.48, 3.91).sub(ra), 0xffffff, 0.8, rudder.group);
+  lamp('strobeTail', 'tail', new THREE.Vector3(0, 1.64, 3.95).sub(ra), 0xffffff, 1.4, rudder.group);
+  lamp('beacon', 'beacon', new THREE.Vector3(0, FIN.y + FIN.span - 0.005, FIN.le(FIN.span) + 0.42 * FIN.chord(FIN.span)), 0xff1a1a, 1.4);
+  // landing light recessed in the left wing's leading edge, taxi light in the right one, both behind clear covers
+  const LL = 2.5, leAt = (side) => new THREE.Vector3(side * LL, wingY(LL) + 0.012 * wingChord(LL), wingLE(LL) + 0.012);
+  lamp('landing', 'landing', leAt(-1), 0xfff6d8, 1.2);
+  lamp('taxi', 'taxi', leAt(1), 0xffe8bc, 0.8);
   const beamTex = beamTexture();
   const cone = (from, length, radius, down, color, opacity, parent = group) => {
     const g = new THREE.ConeGeometry(radius, length, D.cabin ? 28 : 12, 1, true);
@@ -404,23 +454,37 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     return m;
   };
   // landing: narrow, bright, reaching far ahead and a little down; taxi: wide, dim, aimed low and close
-  LAMP.landing.cone = cone(LAMP.landing.lens.position, 5.5, 0.42, 0.06, 0xfff6dc, 0.42);
-  LAMP.taxi.cone = cone(LAMP.taxi.lens.position, 1.6, 0.95, 0.42, 0xffe2b0, 0.16, nosePivot);
+  LAMP.landing.cone = cone(LAMP.landing.position, 5.5, 0.42, 0.06, 0xfff6dc, 0.42);
+  LAMP.taxi.cone = cone(LAMP.taxi.position, 2.4, 1.1, 0.3, 0xffe2b0, 0.18);
 
   // ---- registration marks on both sides of the aft fuselage (between the wing and the stabilizer)
   const marks = [];
-  for (const side of [-1, 1]) {
-    const za = 0.75, zb = 2.6, h = 0.24, yc = (z) => { const q = section(z); return q.bot + (q.top - q.bot) * 0.42; };
+  // place = { za, zb, vc, h }: along the body from za to zb, centered vc of the way down from the roof (0) to the
+  // keel (1), h tall. The default sits between the wing and the stabilizer; a mask livery moves it into its body ID box.
+  const MARKS_DEFAULT = { za: 0.75, zb: 2.6, vc: 0.58, h: 0.24 };
+  const marksGeometry = (side, { za, zb, vc, h }) => {
+    const yc = (z) => { const q = section(z); return q.top - (q.top - q.bot) * vc; };
     const g = surfacePatch((u, v) => {
       const z = lerp(za, zb, u), y = yc(z) + (v - 0.5) * h;
       return new THREE.Vector3(side * (sideX(z, y) + 0.004), y, z);
     }, P(16), P(4));
     const uv = g.attributes.uv;   // u along the length; the right side reverses it so the text reads left to right
     if (side > 0) for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
-    const m = mesh(g, new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }), group, 'registration');
-    m.userData.keep = true;
+    return g;
+  };
+  for (const side of [-1, 1]) {
+    const m = mesh(marksGeometry(side, MARKS_DEFAULT), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }), group, 'registration');
+    m.userData.keep = true; m.userData.side = side;
     marks.push(m);
   }
+  /** Move the registration (null = back to its usual place). */
+  function placeMarks(place) {
+    for (const m of marks) { const old = m.geometry; m.geometry = marksGeometry(m.userData.side, place || MARKS_DEFAULT); old.dispose(); }
+  }
+
+  // mask liveries (src/common/livery-design.js): the skin and the flying surfaces can paint from the design's masks
+  M.skin.userData.livery = 'skin'; M.surface.userData.livery = 'surface';
+  if (liveryU) { addLiveryShader(M.skin, liveryU); addLiveryShader(M.surface, liveryU); }
 
   if (D.merge) { mergeStill(group); mergeStill(jacks); }
 
@@ -431,8 +495,13 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     M.base.color.setHex(livery.colors.base); M.baseDS.color.setHex(livery.colors.base);
     M.primary.color.setHex(pc.wingtips);
     M.fin.color.setHex(pc.fin);
-    if (pc.spinner == null) { M.spinner.color.setHex(0xd4d8dc); M.spinner.metalness = 0.35; M.spinner.roughness = 0.3; }   // polished, but light without an environment map
-    else { M.spinner.color.setHex(pc.spinner); M.spinner.metalness = 0.1; M.spinner.roughness = 0.45; }
+    if (pc.spinner == null) { M.spinner.color.setHex(0xd4d8dc); M.spinner.metalness = 0.35; M.spinner.roughness = 0.3; M.spinner.emissiveIntensity = 0; }   // polished, but light without an environment map
+    else {
+      // painted: a glossy finish (no metal, which goes grey without an environment map). A light paint gets a faint
+      // self-light so it reads as white like the banner's spinner even under the dim hangar lights.
+      M.spinner.color.setHex(pc.spinner); M.spinner.metalness = 0; M.spinner.roughness = 0.24;
+      M.spinner.emissive.setHex(pc.spinner); M.spinner.emissiveIntensity = luminance(pc.spinner) > 0.8 ? 0.22 : 0;
+    }
     for (const m of marks) { m.material.map = marksTex; m.material.needsUpdate = true; }
   }
 
@@ -458,7 +527,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     flaps.right.set(A.flaps * DEG); flaps.left.set(A.flaps * DEG);
     tab.set(A.tab * DEG);
     // the hood rolls back and lifts a little to clear the body behind the cabin
-    const c = smooth(m.canopy); hood.position.set(0, c * CANOPY_SLIDE.lift, c * CANOPY_SLIDE.back);
+    const o = hoodOffset(m.canopy); hood.position.set(0, o.y, o.z);
     // lights
     for (const [name, on] of Object.entries(p.lit)) {
       const l = LAMP[name]; if (!l) continue;
@@ -479,5 +548,5 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     inflate(p.boots);
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks, pose, setLivery, materials: M, parts: { flaps, ailerons, elevators, rudder, tab, hood, boots, pitotGlow, shimmer } };
+  return { group, anchors, lamps: LAMP, groundY, jacks, pose, setLivery, placeMarks, materials: M, parts: { flaps, ailerons, elevators, rudder, tab, hood, boots, pitotGlow, shimmer } };
 }

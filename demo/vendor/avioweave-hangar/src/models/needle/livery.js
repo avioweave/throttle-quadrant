@@ -204,7 +204,7 @@ export function drawPaint(g, livery) {
 // surfaces. Where the moving surfaces start (the hinge line) is a fixed fraction of the region's height.
 export const SURFACE_REGIONS = {
   wingTop: { x: 0, y: 0, hinge: 0.75 },        // upper side of both wings
-  wingBottom: { x: 512, y: 0, hinge: 0.75 },   // underside of both wings
+  wingBottom: { x: 512, y: 0, hinge: 0.75, mirror: true },   // underside of both wings, drawn mirrored (tip at x 512)
   tail: { x: 0, y: 256, hinge: 0.6 },          // stabilizer + elevator, both sides alike
   fin: { x: 512, y: 256, hinge: 0.64 },        // fin + rudder, both sides alike
 };
@@ -218,6 +218,7 @@ export function drawSurfacePaint(g, livery) {
   // rect in region units: u0..u1 along the span, v0..v1 along the chord
   const rect = (reg, u0, u1, v0, v1, color) => {
     const r = SURFACE_REGIONS[reg];
+    if (r.mirror) [u0, u1] = [1 - u1, 1 - u0];
     g.fillStyle = hexCss(color);
     g.fillRect(r.x + u0 * W, r.y + v0 * H, (u1 - u0) * W, (v1 - v0) * H);
   };
@@ -226,7 +227,7 @@ export function drawSurfacePaint(g, livery) {
     const r = SURFACE_REGIONS[reg];
     g.save(); g.beginPath(); g.rect(r.x, r.y, W, H); g.clip();   // stay inside this region
     g.fillStyle = hexCss(color); g.beginPath();
-    pts.forEach(([u, v], i) => (i ? g.lineTo(r.x + u * W, r.y + v * H) : g.moveTo(r.x + u * W, r.y + v * H)));
+    pts.forEach(([u, v], i) => { if (r.mirror) u = 1 - u; return i ? g.lineTo(r.x + u * W, r.y + v * H) : g.moveTo(r.x + u * W, r.y + v * H); });
     g.closePath(); g.fill();
     g.restore();
   };
@@ -270,7 +271,14 @@ export function drawSurfacePaint(g, livery) {
       break;
     }
     case 'avioweave':   // colored wingtips with a sky-blue line inside; navy fin leading edge and top, a stripe up the fin
-      for (const reg of ['wingTop', 'wingBottom']) { rect(reg, aileron[0], aileron[1], wh, 1, C.base); rect(reg, 0.9, 1, 0, 1, C.primary); rect(reg, 0.865, 0.885, 0, 1, C.accent); }
+      // a smooth swept tip band (like the fuselage swoosh: a curved edge, the accent line following it a little
+      // inboard), never reaching onto the very tip
+      for (const reg of ['wingTop', 'wingBottom']) {
+        rect(reg, aileron[0], aileron[1], wh, 1, C.base);
+        const curve = (off, back = false) => { const pts = []; for (let k = 0; k <= 16; k++) { const v = k / 16; pts.push([0.86 + off + 0.06 * v * v, v]); } return back ? pts.reverse() : pts; };
+        poly(reg, [...curve(-0.035), ...curve(-0.018, true)], C.accent);
+        poly(reg, [...curve(0), [1.02, 1], [1.02, 0]], C.primary);
+      }
       rect('tail', 0, 1, th, 1, C.base); rect('tail', 0.88, 1, 0, 1, C.primary);
       fill('fin', C.base);
       poly('fin', [[0, 0.5], [0, 0.6], [1, 0.2], [1, 0.12]], C.accent);

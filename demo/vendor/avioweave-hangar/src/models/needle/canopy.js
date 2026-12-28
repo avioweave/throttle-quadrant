@@ -9,7 +9,13 @@ export const CANOPY_REAR = canopyEdge(Math.PI / 2).z;
 /** Where the windscreen ends and the sliding hood begins (a frame bow covers the joint). */
 export const CANOPY_SPLIT = lerp(CANOPY_FRONT, CANOPY_REAR, 0.3);
 /** How far the hood rolls back when fully open, and how much it lifts to clear the body behind the cabin. */
-export const CANOPY_SLIDE = { back: 0.62, lift: 0.035 };
+export const CANOPY_SLIDE = { back: 0.62, lift: 0.04 };
+const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+/**
+ * Where the hood is at travel t (0 shut .. 1 open): it lifts off its seal first (the whole lift in the first fifth
+ * of the travel) and then rolls back, so its rear tip and sills never drag through the skin behind the cabin.
+ */
+export const hoodOffset = (t) => ({ y: CANOPY_SLIDE.lift * ease(t / 0.2), z: CANOPY_SLIDE.back * ease(t) });
 
 /** Half width of the glass where it meets the skin at length station z (0 outside the canopy). */
 export function canopyHalfWidth(z) {
@@ -52,11 +58,16 @@ export function glassGeometry(z0, z1, nu, nv) {
 /** The arch of the glass across the body at station z (for frame bows), n + 1 points from left to right. */
 export const bowPoints = (z, n = 16, lift = 0.006) => Array.from({ length: n + 1 }, (_, i) => glassPoint(0.5, i / n, z - 1e-4, z + 1e-4, lift));
 
+export const RAIL_MIN_X = 0.3;
 /** The rails the hood rolls on: [left, right] lists of points along the body top beside the opening. */
 export function railPoints(n = 12) {
-  const z0 = CANOPY_SPLIT, z1 = CANOPY_REAR + CANOPY_SLIDE.back + 0.05, out = [[], []];
+  // the hood's sills ride the rails only where the glass is still wider than the rail line; the rails stop just
+  // past where that point of the sill reaches with the hood fully back
+  let a = CANOPY_SPLIT, b = CANOPY_REAR;
+  for (let k = 0; k < 30; k++) { const m = (a + b) / 2; canopyHalfWidth(m) >= RAIL_MIN_X ? a = m : b = m; }
+  const z0 = CANOPY_SPLIT, z1 = a + CANOPY_SLIDE.back + 0.04, out = [[], []];
   for (let i = 0; i <= n; i++) {
-    const z = lerp(z0, z1, i / n), x = Math.max(0.3, Math.min(0.42, canopyHalfWidth(Math.min(z, CANOPY_REAR - 0.05)) || 0.36));
+    const z = lerp(z0, z1, i / n), x = Math.max(RAIL_MIN_X, Math.min(0.42, canopyHalfWidth(Math.min(z, CANOPY_REAR - 0.05)) || 0.36));
     for (const [k, side] of [[0, -1], [1, 1]]) out[k].push(new THREE.Vector3(side * x, topY(x, z) + 0.008, z));
   }
   return out;

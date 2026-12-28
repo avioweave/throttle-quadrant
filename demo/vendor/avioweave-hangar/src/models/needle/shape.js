@@ -248,7 +248,11 @@ export const surfaceUV = (which) => (g) => {
       const s = Math.max(0, y - FIN.y), hinge = RUDDER.le(s);
       u = s / FIN.span; v = piece(z, FIN.le(s), hinge, hinge + RUDDER.chord(s), 0.64); ox = 0.5;
     }
-    uv[i * 2] = ox + inset(u) * 0.5; uv[i * 2 + 1] = oy + inset(v) * 0.5;
+    // the underside region is mirrored (its tip at the atlas middle, next to the top's tip), so the wingtip cap's
+    // triangles that join an upper and a lower vertex blend between two nearly equal points instead of smearing
+    // across the whole atlas
+    const mirror = which === 'wing' && ox === 0.5;
+    uv[i * 2] = mirror ? 1 - inset(u) * 0.5 : ox + inset(u) * 0.5; uv[i * 2 + 1] = oy + inset(v) * 0.5;
   }
   return uv;
 };
