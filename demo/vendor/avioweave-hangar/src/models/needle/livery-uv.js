@@ -13,6 +13,21 @@ import { atlasUV, LIVERY_SURFACES, LIVERY_ASSETS } from '../../common/livery-des
 import { surfaceMatrix, invertMatrix, composeMatrix, applyMatrix, isIdentity } from '../../common/livery-catalog.js';
 
 export const NOSE_END = -2.735;                       // the cowling's aft edge (the nose and body islands meet here)
+// the nose island's u runs along the cowl's surface, not straight along z: the nose bowl curves in to the spinner, so
+// measured along z its forward-facing part would get only the asset's first few columns (one smeared column seen
+// from the front). u = arc length along the side profile (z, half width) from the lip, 0 .. 1 at NOSE_END, where the
+// body island's u = 0 starts, so the two meet without a seam.
+const NOSE_ARC = (() => {
+  const n = 400, zs = [], s = [0];
+  for (let i = 0; i <= n; i++) zs.push(Z0 + (NOSE_END - Z0) * i / n);
+  for (let i = 1; i <= n; i++) { const a = section(zs[i - 1]), b = section(zs[i]); s.push(s[i - 1] + Math.hypot(zs[i] - zs[i - 1], b.hw - a.hw, ((b.top - b.bot) - (a.top - a.bot)) / 2)); }
+  return { zs, s, total: s[n] };
+})();
+/** The nose island's u (0 at the lip, 1 at NOSE_END) for a station z. */
+export function noseU(z) {
+  const { zs, s, total } = NOSE_ARC, n = zs.length - 1, t = clamp((z - Z0) / (NOSE_END - Z0)) * n, i = Math.min(n - 1, Math.floor(t)), f = t - i;
+  return (s[i] + (s[i + 1] - s[i]) * f) / total;
+}
 const WING_ROOT_X = section(-1.0).hw;                 // the fuselage side at the wing: the wing island's root
 const STAB_ROOT_X = section(3.15).hw;
 
@@ -27,7 +42,7 @@ export function islandOf(kind, x, y, z) {
 export function islandUV(island, x, y, z) {
   const q = (zz) => section(zz), vside = (zz) => { const s = q(zz); return clamp((s.top - y) / (s.top - s.bot)); };
   switch (island) {
-    case 'nose': return ['nose', clamp((z - Z0) / (NOSE_END - Z0)), vside(z)];
+    case 'nose': return ['nose', noseU(z), vside(z)];
     case 'body': return ['body', clamp((z - NOSE_END) / (Z1 - NOSE_END)), vside(z)];
     case 'wing': {
       const s = Math.abs(x);
@@ -104,7 +119,9 @@ export function addLiveryUV(root) {
     if (g.index) g = g.toNonIndexed();
     if (g !== m.geometry) m.geometry = g;
     seen.add(g);
-    rel.multiplyMatrices(inv, m.matrixWorld);
+    // parts that move (gear doors, cowl flaps) are mapped where they sit closed, so the paint lines up with the skin
+    // they close against: mesh.userData.stowMatrix = the mesh -> model matrix in that pose (detailed.js)
+    if (m.userData.stowMatrix) rel.copy(m.userData.stowMatrix); else rel.multiplyMatrices(inv, m.matrixWorld);
     const p = g.attributes.position, uv = new Float32Array(p.count * 2);
     // kept per vertex so a design with other transforms can be remapped later: source (u, v), asset, surface
     const src = new Float32Array(p.count * 2), assetOf = new Uint8Array(p.count), keyOf = new Uint8Array(p.count);

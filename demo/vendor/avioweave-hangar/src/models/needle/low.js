@@ -15,7 +15,7 @@ import { bladeGeometry, tintBladeTips, propBootGeometry, PROP_BOOT } from './pro
 import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
 import { fixture, BEACON_X } from './lights.js';
-import { MAIN_S, MAIN_LEG, MAIN_X, NOSE_Z } from './wells.js';
+import { MAIN_S, MAIN_LEG, MAIN_X, NOSE_Z, NOSE_FAIRING, MAIN_FAIRING } from './wells.js';
 import { haloDriver } from './halo.js';
 import { bootRings } from './boots.js';
 import { addLiveryShader } from '../../common/livery-design.js';
@@ -112,22 +112,25 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
 
   // ---- gear: a box leg and a short 8-sided wheel per leg (same pivots and lengths as the other levels)
   const WHEEL_R = 0.21, NOSE_R = 0.17;
-  const legGeo = (len, wheelR, wheelX, w) => {
+  // the wheel fairings too (the same shells as the other levels, 6 x 2 facets, in the fairing color: gear-paint.js)
+  const legGeo = (len, wheelR, wheelX, w, F) => {
     const leg = key(new THREE.BoxGeometry(0.06, len, 0.06), 'metal'); leg.translate(0, -len / 2, 0);
     const wh = key(new THREE.CylinderGeometry(wheelR, wheelR, w, 8), 'tire'); wh.rotateZ(Math.PI / 2); wh.translate(wheelX, -len, 0);
-    const g = combine([leg, wh]); leg.dispose(); wh.dispose(); return g;
+    const sh = new THREE.SphereGeometry(1, 6, 2, 0, Math.PI * 2, 0, Math.PI * F.cover);
+    sh.scale(F.x, F.r ? F.y * wheelR : F.y, F.r ? F.z * wheelR : F.z); sh.translate(wheelX, -len, F.dz || 0); key(sh, 'fairing');
+    const g = combine([leg, wh, sh]); leg.dispose(); wh.dispose(); sh.dispose(); return g;
   };
   const mains = {};
   for (const side of [-1, 1]) {
     const k = side < 0 ? 'left' : 'right', pivot = new THREE.Group();
     pivot.position.set(side * MAIN_S, wingSurfaceY(MAIN_S, MAIN_X, false) + 0.035, wingLE(MAIN_S) + MAIN_X * wingChord(MAIN_S));
-    const m = new THREE.Mesh(legGeo(MAIN_LEG, WHEEL_R, -side * 0.055, 0.12), mat); m.name = `gear-${k}`; pivot.add(m);
+    const m = new THREE.Mesh(legGeo(MAIN_LEG, WHEEL_R, -side * 0.055, 0.12, { ...MAIN_FAIRING, r: true }), mat); m.name = `gear-${k}`; pivot.add(m);
     group.add(pivot); mains[k] = pivot;
   }
   const groundY = mains.left.position.y - MAIN_LEG - WHEEL_R;
   const nosePivot = new THREE.Group(); nosePivot.position.set(0, 0.98, NOSE_Z); group.add(nosePivot);
   const noseLeg = nosePivot.position.y - groundY - NOSE_R;
-  { const m = new THREE.Mesh(legGeo(noseLeg, NOSE_R, 0, 0.1), mat); m.name = 'gear-nose'; nosePivot.add(m); }
+  { const m = new THREE.Mesh(legGeo(noseLeg, NOSE_R, 0, 0.1, NOSE_FAIRING), mat); m.name = 'gear-nose'; nosePivot.add(m); }
 
   // ---- propeller: the same sculpted blade with very few points (prop.js), and the blur disc when it turns fast
   const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.set(0, THRUST_Y, SPINNER.z); group.add(prop);
@@ -176,7 +179,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
     skin.map = paint; skin.needsUpdate = true;
     surf.map = surface; surf.needsUpdate = true;
     tintBladeTips(bladesGeo, pc.propTip);
-    const hex = { spinner: pc.spinner ?? 0xd4d8dc, ...FIXED };
+    const hex = { spinner: pc.spinner ?? 0xd4d8dc, fairing: pc.fairing ?? livery.colors.base, ...FIXED };
     const lin = Object.fromEntries(Object.entries(hex).map(([k, h]) => [k, new THREE.Color(h)]));
     for (const { geometry, keys } of colored) {
       const c = geometry.attributes.color;

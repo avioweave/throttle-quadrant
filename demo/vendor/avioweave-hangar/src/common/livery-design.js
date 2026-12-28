@@ -15,6 +15,7 @@
 // The four masks go into one texture (the "mask atlas", below), NoColorSpace and clamp-to-edge, with gutters
 // that repeat each rectangle's edge pixels so filtering and mipmaps never bleed one asset into the next.
 // Pure parts (layout, parsing, paint math) run in node; loadLiveryAtlas and the shader need a page.
+import { registrationSlots } from './registration.js';
 import * as THREE from 'three';
 import { surfaceMatrix, applyMatrix, designFromRecord, recordVersion } from './livery-catalog.js';
 
@@ -68,7 +69,7 @@ export function designFromJson(json, baseUrl = '', options = {}) {
   const colors = {}; for (const k of ['primary', 'accent', 'base']) colors[k] = hexNum(json.colors[k]);
   const surfaces = {};
   for (const [k, s] of Object.entries(json.surfaces || {})) surfaces[k] = { ...s, matrix: surfaceMatrix(s) };
-  return { id: json.id, name: json.name, version: 1, type: 'airplane', palette: 'default', colors, maskUrls, textureUrls, wrap: {}, bodyID: json.bodyID, surfaces };
+  return { id: json.id, name: json.name, version: 1, type: 'airplane', palette: 'default', colors, maskUrls, textureUrls, wrap: {}, bodyID: json.bodyID, surfaces, registration: registrationSlots(json), body: 'original' };
 }
 /** Fetch a livery.json and read it (a page or node 18+ with a URL fetch can load). */
 export async function loadLiveryDesign(url, options = {}) {

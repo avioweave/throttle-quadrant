@@ -21,25 +21,12 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.6.1';
+export const VERSION = '0.6.2';
+export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
+export { findPreset } from './common/paint.js';
 
-/** Needle's paint, declared for the shared paint system (src/common/paint.js). */
-export const NEEDLE_PAINT = {
-  roles: {
-    base: ['fuselage', 'wings', 'stabilizer', 'fin', 'cowl', 'wheel fairings', 'gear doors'],
-    stripe: ['body stripe', 'wingtips', 'elevator', 'rudder', 'fin top', 'spinner (swoosh, two-tone)'],
-    accent: ['thin body stripe', 'wing and fin pinstripes'],
-  },
-  patternLabel: 'Body',
-  patterns: LIVERY_PATTERNS,
-  second: { label: 'Wings', patterns: WING_PATTERNS },
-  presets: LIVERY_PRESETS.map((p) => ({ ...p, second: p.wingPattern })),
-  registration: true,
-  // AeroWeave mask liveries (src/common/livery-design.js) as an extra option: plane.applyDesign(url) or
-  // setDesign(designFromJson(json, url), await loadLiveryAtlas(design)); setDesign(null) for the patterns again.
-  // type: the AvioWeave Liveries aircraft type it wears; versions: catalog formats it reads (1 first batch, 2 Fleet).
-  livery: { format: 'aeroweave-mask', versions: [1, 2], type: 'airplane', surfaces: LIVERY_SURFACES, assets: Object.keys(LIVERY_ASSETS), bodyID: true },
-};
+export { NEEDLE_PAINT } from './models/needle/paint-decl.js';
+import { NEEDLE_PAINT } from './models/needle/paint-decl.js';
 
 /**
  * Every model in the hangar: id -> { name, kind, description, modes, paint, build(options) }. The shared contract
@@ -104,7 +91,7 @@ export const buildRetractablePlane = buildNeedle;
 
 export {
   LIVERY_PATTERNS, LIVERY_PALETTES, DEFAULT_LIVERY, DEFAULT_REGISTRATION, PAINT_W, PAINT_H, normLivery, partColors,
-  marksColor, luminance, contrast, parseColor, hexCss, cleanRegistration, isMadeUpRegistration, normRegistration, patternBands,
+  marksColor, luminance, contrast, parseColor, hexCss, cleanRegistration, isMadeUpRegistration, isRealRegistration, isValidRegistration, normRegistration, patternBands,
   paintAt, drawPaint, LIVERY_PRESETS, WING_PATTERNS, SURFACE_W, SURFACE_H, SURFACE_REGIONS, drawSurfacePaint,
 } from './models/needle/livery.js';
 export {

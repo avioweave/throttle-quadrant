@@ -8,23 +8,28 @@
 //   plane.update(state, dt);                // every frame; state is described in state.js
 //   plane.setMode('sim' | 'demo');          // realistic only, or with visuals that explain things (state.js MODES)
 //   plane.setLevel('high' | 'medium' | 'low' | 'auto');   plane.lodStats()
-//   plane.setLivery({ registration, pattern, wingPattern, colors });   plane.setColors({ primary: '#0a5' });
+//   plane.setLivery({ registration, pattern, wingPattern, colors, fairing, spinner });   plane.setColors({ primary: '#0a5' });
+//   plane.setFairing('auto' | 'base' | 'primary' | 'accent' | '#RRGGBB');   plane.setSpinner('auto' | 'metal' | ...)
 //   plane.setRegistration('NWEAVE')
 //   plane.update({ canopy: 1 }, dt)        // slides the canopy hood back (0 = shut)
+import { NEEDLE_PAINT } from './paint-decl.js';
+import { presetLivery } from '../../common/paint.js';
 import * as THREE from 'three';
 import { liveryUniforms, setLiveryUniforms, loadLiveryDesign, loadLiveryAtlas, bodyIdRect } from '../../common/livery-design.js';
 import { addLiveryUV, marksPlacement, designRemap, remapLiveryUV } from './livery-uv.js';
 import { normLivery, partColors } from './livery.js';
+import { fairingColor, spinnerColor } from './gear-paint.js';
 import { normState, restMotion, stepMotion, flashOn, surfaceAngles, bootInflation, normMode, LIMITS, clamp } from './state.js';
 import { LOD_LEVELS, DEFAULT_LOD_DISTANCES, DETAIL, levelName, countDraw } from './lod.js';
-import { paintTexture, marksTexture, surfaceTexture } from './textures.js';
+import { paintTexture, surfaceTexture, canvas, tex } from './textures.js';
+import { registrationLook, drawRegistration } from './registration-look.js';
 import { buildDetailed } from './detailed.js';
 import { buildLow } from './low.js';
 import { Z0, Z1, WING } from './shape.js';
 
 const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 
-export function buildNeedle({ registration, pattern, wingPattern, colors, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true } = {}) {
+export function buildNeedle({ registration, pattern, wingPattern, colors, fairing, spinner, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true } = {}) {
   const built = LOD_LEVELS.filter((l) => levels.includes(l));
   if (!built.length) built.push('high');
   const dist = { ...DEFAULT_LOD_DISTANCES, ...lodDistances };
@@ -42,12 +47,21 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   function setLivery(l = {}, paintSrc) {
     livery = normLivery(l);
     const pc = partColors(livery);
-    const paintTex = paintTexture(paintSrc, livery), marks = marksTexture(livery.registration, pc.marks, livery.colors.base);
+    const paintTex = paintTexture(paintSrc, livery);
+    const paintOf = design ? { design, atlas: designAtlas } : { paintImage: paintTex.image };
+    // the tail number from the slot interface (registration-look.js): text color and backing by the contrast rule
+    const look = registrationLook({ livery, ...paintOf });
+    const marks = tex(drawRegistration(canvas, look), { anisotropy: 4 }); marks.userData = { text: livery.registration };
+    pc.marks = parseInt(look.style.textColor.slice(1), 16);
+    // wheel fairings and spinner (gear-paint.js): one scheme color each, read from whichever paint is showing
+    pc.fairing = fairingColor(livery, paintOf);
+    pc.spinner = spinnerColor(livery, pc.spinner, paintOf);
     const surface = surfaceTexture(livery);
-    for (const k of built) L[k].setLivery(livery, { paint: paintTex, marks, surface, pc });
+    for (const k of built) { L[k].setLivery(livery, { paint: paintTex, marks, surface, pc }); L[k].placeMarks?.(look.place); }
     for (const t of own) t.dispose();
     own = [marks, surface]; if (paintTex !== paintSrc) own.push(paintTex);
-    view.livery = { ...livery, marks: pc.marks };
+    view.livery = { ...livery, marks: pc.marks, fairingColor: pc.fairing, spinnerColor: pc.spinner };
+    view.registration = { text: look.text, backing: look.style.backing, requested: look.style.requested, textColor: look.style.textColor, contrast: look.style.contrast, panelColor: look.style.panelColor, slot: look.slot, place: look.place, letterM: +look.letterM.toFixed(3) };
     return livery;
   }
 
@@ -67,12 +81,9 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
       design = d; designAtlas = atlas;
       setLiveryUniforms(liveryU, d, atlas);
       setLivery({ ...livery, colors: { ...d.colors } });
-      const rect = bodyIdRect(d, 'left');
-      for (const k of built) L[k].placeMarks(rect ? marksPlacement(rect) : null);
     } else if (design) {
       setLiveryUniforms(liveryU, null); design = null; designAtlas = null;
       setLivery({ ...livery, colors: beforeDesign });
-      for (const k of built) L[k].placeMarks(null);
     }
     view.design = design ? { id: design.id, name: design.name, version: design.version || 1, palette: design.palette || 'default', colors: { ...design.colors } } : null;
     return design;
@@ -168,7 +179,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   /** 'sim' (realistic only) or 'demo' (visuals that explain): redraws at once with the last state. */
   function setMode(m) { visualMode = normMode(m); update({ ...last, instant: false }, 0); return visualMode; }
 
-  setLivery({ registration, pattern, wingPattern, colors }, paint);
+  setLivery({ registration, pattern, wingPattern, colors, fairing, spinner }, paint);
   setLevel(level);
   setJacks(jacks);
   update({ instant: true }, 0);
@@ -183,6 +194,15 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
     setColors: (c = {}) => setLivery({ ...livery, colors: { ...livery.colors, ...c } }),
     setPattern: (pattern) => setLivery({ ...livery, pattern }),
     setWingPattern: (wingPattern) => setLivery({ ...livery, wingPattern }),
+    /** Wheel fairings: 'auto' | 'base' | 'primary' | 'accent' | a color (gear-paint.js). */
+    setFairing: (fairing) => setLivery({ ...livery, fairing }),
+    /** Spinner: 'auto' | 'metal' | 'base' | 'primary' | 'accent' | a color. */
+    setSpinner: (spinner) => setLivery({ ...livery, spinner }),
+    /** Tail number backing: 'auto' | 'none' | 'panel' | 'default' (the design's own); text color 'auto' | '#RRGGBB'. */
+    setRegistrationStyle: ({ backing, textColor } = {}) => setLivery({ ...livery, ...(backing !== undefined ? { backing } : {}), ...(textColor !== undefined ? { textColor } : {}) }),
+    /** A named scheme by name, e.g. setPreset('Charcoal & Gold'): pattern, wing pattern and colors. */
+    setPreset: (name) => setLivery(presetLivery(NEEDLE_PAINT, name, livery)),
+    paint: NEEDLE_PAINT,
     bounds: { length: Z1 - Z0 + 0.5, span: WING.span * 2 },
   };
   return api;

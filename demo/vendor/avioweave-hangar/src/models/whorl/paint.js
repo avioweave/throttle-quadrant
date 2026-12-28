@@ -14,7 +14,7 @@ export const WHORL_PRESETS = [
   { name: 'medical', pattern: 'swoosh', second: 'striped-tips', colors: { base: 0xf4f4f0, primary: 0xc8202a, accent: 0x1f5aa6 } },
   { name: 'police', pattern: 'checker-band', second: 'white-tips', colors: { base: 0x1b2447, primary: 0xf4f4f0, accent: 0x2f6fd6 } },
   { name: 'news', pattern: 'chevron', second: 'white-tips', colors: { base: 0xf4f4f0, primary: 0x2a7de1, accent: 0xf08a1c } },
-  { name: 'private', pattern: 'belly-band', second: 'plain', colors: { base: 0x2e3135, primary: 0xb9bec4, accent: 0xc9a227 } },
+  { name: 'Charcoal & Gold', pattern: 'belly-band', second: 'plain', colors: PALETTES.find((p) => p.name === 'Charcoal & Gold') },
 ];
 
 export const WHORL_PAINT = {

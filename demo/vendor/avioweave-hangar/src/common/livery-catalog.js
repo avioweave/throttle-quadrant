@@ -15,6 +15,7 @@
 // a display point (u, v) back to the stored image undoes the flips, then the rotation. surfaceMatrix() gives that as
 // a 2x3 matrix (each row dotted with [u, v, 1]), the same as the Fleet helper's resolveSurface().matrix; a surface's
 // own `matrix` field wins when present.
+import { registrationSlots } from './registration.js';
 
 export const LIVERY_TYPES = ['airplane', 'helicopter', 'paraglider', 'balloon', 'blimp'];
 export const LIVERY_PALETTE_NAMES = ['default', 'colorful', 'custom'];
@@ -119,7 +120,7 @@ export function resolveSurface(r, key, url, palette = 'default') {
  * { id, name, version, type, palette, colors, maskUrls, textureUrls, wrap, bodyID, surfaces (with .matrix) }.
  * Only the assets the type's surfaces use are listed.
  */
-export function designFromRecord(r, url, { type = 'airplane', palette = 'default', colors = null } = {}) {
+export function designFromRecord(r, url, { type = 'airplane', palette = 'default', colors = null, body = 'clean' } = {}) {
   if (!r || !r.assets || !r.surfaces) throw new Error('not a livery record');
   const version = recordVersion(r);
   if (!recordTypes(r).includes(type)) throw new Error(`livery ${r.id} has no ${type} surfaces`);
@@ -129,8 +130,11 @@ export function designFromRecord(r, url, { type = 'airplane', palette = 'default
   for (const k of keys) {
     const s = r.surfaces[k];
     if (!s) throw new Error(`livery ${r.id}: no surface ${k}`);
-    const a = r.assets[s.asset];
+    let a = r.assets[s.asset];
     if (!a) throw new Error(`livery ${r.id}: no ${s.asset} asset`);
+    // liveries 0.1.2+: the body without the old plain registration area ("clean"), unless body: 'original' is asked
+    // for (registration-interface.md section 1); same uv mapping
+    if (a.clean && body !== 'original') a = { ...a, mask: a.clean.mask ?? a.mask, texture: a.clean.texture ?? a.texture, colorful: a.clean.colorful ?? a.colorful };
     surfaces[k] = { ...s, matrix: surfaceMatrix(s) };
     maskUrls[s.asset] = fileUrl(r, url, a.mask);
     textureUrls[s.asset] = fileUrl(r, url, pal === 'colorful' && a.colorful ? a.colorful : a.texture);
@@ -139,6 +143,7 @@ export function designFromRecord(r, url, { type = 'airplane', palette = 'default
   return {
     id: r.id, name: r.name, version, type, palette: pal, colors: paletteColors(r, type, pal, colors),
     maskUrls, textureUrls, wrap, bodyID: r.bodyID, surfaces, collection: r.collection, series: r.series,
+    registration: registrationSlots(r), body: body === 'original' ? 'original' : 'clean',
   };
 }
 
@@ -238,5 +243,9 @@ export function normSelection(msg) {
   if (out.palette === 'custom' && colors) out.colors = colors;
   else if (out.palette === 'custom') out.palette = 'default';
   if (typeof m.registration === 'string' && m.registration.trim()) out.registration = m.registration.trim().toUpperCase().slice(0, 8);
+  // registration-interface.md section 5 (all optional): the tail number's backing and text color, and which body
+  if (['none', 'auto', 'panel'].includes(m.backing)) out.backing = m.backing;
+  if (m.textColor === 'auto' || (typeof m.textColor === 'string' && HEX.test(m.textColor))) out.textColor = m.textColor === 'auto' ? 'auto' : '#' + m.textColor.replace('#', '').toUpperCase();
+  if (m.body === 'clean' || m.body === 'original') out.body = m.body;
   return out;
 }

@@ -21,7 +21,7 @@ dependency: you bring your own copy).
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Three levels of detail. | Ready (0.6.1) |
-| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and private paint schemes (generic). Realistic and Show systems looks. Three levels of detail. | Ready (0.4.0) |
+| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Three levels of detail. | Ready (0.4.0) |
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Three levels of detail. | Ready (0.5.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
@@ -66,12 +66,33 @@ heli.update({ rotor: 1, lights: { nav: true, beacon: true, searchlight: true }, 
 | Field | Range | Default | Notes |
 | --- | --- | --- | --- |
 | `rotor` | 0..1 | 0 | Rotor speed: 1 = 100 % (main rotor 395 rpm, tail rotor 6 times that). The blades turn at exactly that rate; at speed they blur into a disc and cone up 3.5 degrees (they droop 2.5 degrees at rest). `rotorRpm` (main rotor turns a minute) works too. Your code decides how fast it spools (the demo: about 8 s up, 20 s down). |
-| `controls` | `{ aileron, elevator, rudder }` -1..1 | 0 | Cyclic tilts the rotor disc up to 6 degrees (+ = right / nose up); pedals pitch the tail rotor blades up to 14 degrees. |
-| `doors` | a number or `{ left, right }` 0..1 | 0 | The sliding cabin doors: out 7 cm, then back 82 cm on their rails. |
+| `controls` | `{ aileron, elevator, rudder }` -1..1 | 0 | Cyclic changes each main blade's pitch by up to 10 degrees once a turn (the swashplate and pitch links move it) and tilts the disc up to 3 degrees (+ = right / nose up; Show systems tilts it twice as far so you can see it); pedals pitch the tail rotor blades up to 14 degrees. |
+| `doors` | a number or `{ left, right }` 0..1 | 0 | The sliding cabin doors: out from 1.2 to 3 cm off the skin, then back 62 cm along the body on rails above and below. |
 | `pilotDoors` | a number or `{ left, right }` 0..1 | 0 | The hinged pilot doors swing 72 degrees about their front edges. |
 | `searchlight` | `{ pan: -1..1, tilt: 0..1 }` | `{ pan: 0, tilt: 0.35 }` | Pan up to 120 degrees each way, tilt from straight ahead to straight down; it slews at half its travel a second. Lit, the beam lights a spot where it meets the ground (y = 0). |
 | `lights` | `{ nav, beacon, strobe, landing, searchlight, panel }` | all off | Red and green nav lights on the stabilizer tips, white tail light, red beacons on the fin and belly, strobes, landing light under the nose. Same flash rates as Needle (`blink: true`). |
-| `avionics`, `cabinBright`, `blink`, `instant` | | | As for Needle. |
+| `avionics`, `cabinBright`, `blink`, `instant` | | | As for Needle. Avionics light the screens and a small panel light; the dome light (`lights.panel`) works with the avionics on or off. |
+
+Whorl 0.6.2 (Lewis's review, each item measured in test/whorl-062.test.mjs and test/browser-whorl.mjs):
+
+- **Rotor head.** A hub with flap hinges, pitch bearings and grips; every blade root sits inside its grip and every
+  grip reaches into the hub in every pose (worst gap at most 1 mm). The swashplate rides on a sleeve on the mast, its
+  plates fit the sleeve within 2 mm, and each pitch link joins the rotating ring to its blade horn (within 1 mm) at
+  every stick position. The tail rotor blades sit in their hub at both pedal extremes.
+- **Cowling and exhaust.** Closed caps, flush intake screens and slats (within 8 mm of the cowling), a closed exhaust
+  stack; every mesh is closed or a deliberate double-sided, inner, decal or glass surface.
+- **Cabin.** Frames round every opening, a floor, panel and glare shield, console, seats and bench, cyclic,
+  collective and pedals, an overhead panel, all at least 2 cm inside the skin, and an inner skin 3 cm in. From either
+  seat and through the open doors no background shows through a solid wall, roof or floor; from outside (4-24 m) the
+  inside never shows through the nose. Doors are 1.5 cm larger than their openings and have a dark inner lining.
+- **Lights.** Real fixtures with small halos, positioned and covering the angles of 14 CFR 27.1385-1401 (nav 110
+  degrees, white tail light on the fin's trailing edge, beacons up and down), with one visibility source per light
+  (`common/halo.js`): from the pilot's seat no tail light or fin beacon. The searchlight lights the ground several
+  times brighter than the landing light at the same distance.
+- **No rotor rings.** Light helicopters have no rotor de-ice, so Show systems makes nothing glow; it tilts the disc
+  twice as far and shows the searchlight's aim line instead.
+- **Tail number** on the boom's flat sides (6 mm off the skin), text color and backing by the liveries' contrast rule.
+- **Charcoal & Gold** (#2E3135 / #B9BEC4 / #C9A227, belly band) is one of the named schemes.
 
 `view` adds `rotor`, `mainRpm`, `tailRpm`, `mainAngle`, `tailAngle`, `mainDisc` and `tailDisc` (0..1 blur),
 `coneDeg`, `discTiltDeg`, `pedalDeg`, `shownTiltDeg`, `doors`, `pilotDoors`, `doorsOpen`, `pilotDoorsOpen` and
@@ -88,7 +109,7 @@ across, 8.8 m long.
 
 Paint: body patterns `avioweave`, `stripes`, `swoosh`, `two-tone`, `chevron`, `checker-band`, `belly-band` (side
 patterns in Needle's paint layout); blade tips `white-tips`, `yellow-tips`, `striped-tips`, `plain`; schemes
-`AvioWeave` (default), `rescue`, `medical`, `police`, `news` and `private` (`WHORL_PRESETS`). They are generic
+`AvioWeave` (default), `rescue`, `medical`, `police`, `news` and `Charcoal & Gold` (`WHORL_PRESETS`; it was called `private` before 0.6.2, and `setPreset('private')` still finds it). They are generic
 colors and patterns only: no operator names, words or logos.
 
 ## Bobbin, the paraglider
@@ -288,10 +309,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.1
+npm install three github:lewismoten/avioweave-hangar#v0.6.2
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.1"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.2"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -453,14 +474,45 @@ airplane inside one `THREE.LOD`, and three.js picks one each frame by distance f
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 26,818 | 167 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
-| `medium` | 7,512 | 105 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
-| `low` | 1,246 | 22 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture (the same upper and lower pictures, never stretched across the leading or trailing edge), the black boot bands (matte rubber, their own mesh) and prop boots, the rest has colors baked in; the canopy is opaque tinted glass shaded to match the detailed levels' glass over the cabin. Still moves its gear, propeller, flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps, pitot tube or wheel fairings. |
+| `high` | 26,806 | 161 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
+| `medium` | 7,500 | 99 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
+| `low` | 1,294 | 19 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture (the same upper and lower pictures, never stretched across the leading or trailing edge), the black boot bands (matte rubber, their own mesh) and prop boots, the rest has colors baked in; the canopy is opaque tinted glass shaded to match the detailed levels' glass over the cabin. Still moves its gear, propeller, flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps or pitot tube; the wheel fairings (0.6.2) are 18-facet shells in the fairing color. |
 
 Every level shows the same colors in the same places (0.6.1): the boot bands come from one description
 (`boots.js`), the wing pictures are chosen per triangle, and test/browser-needle.mjs renders high, medium and low from
 the same camera for every scheme, wing pattern and two Fleet liveries and compares the mean color per region.
-0.6.2 is a Whorl review release; 0.6.3 will cut the draw calls and add two far levels.
+0.6.2 is the Whorl review release plus Needle's nose, gear and tail-number paint (below). 0.6.3 adds the
+surface-detail layer (panel seams, fasteners, roughness and metalness maps, paint finishes); 0.6.4 cuts the draw
+calls and adds two far levels.
+
+### Paint on the nose, gear and tail number (0.6.2)
+
+- **Cowl and nose.** Every painted surface ahead of the cowl's aft edge (the nose bowl into the spinner, the inlet
+  surrounds, the cowl flaps) wears the design's `nose` picture. Its u runs along the cowl's surface (arc length of
+  the side profile, `noseU()` in livery-uv.js), not straight along z, so the forward-facing bowl gets its share of
+  the picture instead of one smeared first column; u = 1 at the aft edge meets the body's u = 0, so a continuous
+  design has no seam (measured: at most 2 levels across it). 0.6.0/0.6.1 painted the cowl's front face and the inlet
+  surrounds flat base white and the cowl flaps grey.
+- **Gear doors and cowl flaps** take the skin they close against: the nose doors the fuselage paint, the main and
+  strut doors the wing's underside, each mapped where it sits closed, so with the gear up the paint lines up (both
+  paint systems).
+- **Wheel fairings** take one scheme color, `livery.fairing` / `plane.setFairing()`: `'auto'` (default; the dominant
+  color on the lower body near the gear, falling back to base), `'base'`, `'primary'`, `'accent'` or a color. The
+  same on every level (the low level now has fairings too).
+- **Spinner**, `livery.spinner` / `plane.setSpinner()`: `'auto'` (default; procedural patterns as before: primary on
+  swoosh and two-tone, base on AvioWeave, polished metal otherwise; a mask livery: the dominant color of its nose
+  picture just behind the spinner), `'metal'`, `'base'`, `'primary'`, `'accent'` or a color.
+- **Tail number from the liveries' registration slot** (AvioWeave Liveries registration interface v1,
+  `src/common/registration.js`): the clean body picture by default (`body: 'original'` for the old one), the letters
+  laid out in the design's slot, the text color picked for at least 4.5:1 contrast (WCAG) against every paint under
+  the letters, and a backing panel in the base color hugging the text when `backing` is `'auto'` and no color
+  reaches it (`'none'` never, `'panel'` always). `plane.setRegistrationStyle({ backing, textColor })` overrides the
+  design ('default' = the design's own). The layout runs in meters on the airplane so letters keep their shape (the
+  body picture is stretched about 2:1). The procedural patterns use the same rule on a fixed slot between the wing
+  and the stabilizer, and Whorl on its tail boom. `view.registration` reports the text color, contrast and backing.
+  Drawn over the paint; the 0.6.3 seam layer goes over it.
+- **Real registrations.** N-numbers by the FAA's rules (N47AW, N12345, N1234Z) and prefix-dash marks (C-GABC,
+  G-ABCD, D-EABC) are accepted; NAVIO stays the default.
 
 One visibility source per light (`halo.js` over `visibility.js`) drives the halo, its bright core and the lens' lit
 color on every level, once per frame and camera; halos are never frustum-culled, so `view.lightSeen` (per level) is
@@ -494,9 +546,11 @@ Guidance:
   on one 1024 x 512 picture (`drawSurfacePaint`, regions in `SURFACE_REGIONS`) that every level uses.
 - The tail number is drawn in the livery color that contrasts most with the base: dark marks on light bases,
   light marks on dark ones.
-- **Tail numbers are always made up.** A real United States registration is N followed by a digit 1-9 (N123AB), so
-  the model only accepts marks that start with N followed by a letter or 0 (NAVIO, N0WRN, NWEAVE), up to six
-  letters and digits. Anything else falls back to NAVIO: other countries' marks could belong to a real airplane.
+- **Tail numbers** (0.6.2): real formats are accepted. US N-numbers follow the FAA's rules: N, a first digit 1-9,
+  at most five characters after the N, at most two letters and only at the end, no I or O (N1, N47AW, N12345,
+  N1234Z). Other countries use the ICAO style: a one- or two-character prefix, a dash and 1-5 letters or digits
+  (C-GABC, G-ABCD, D-EABC, VH-ABC). Made-up N marks (N, then a letter or 0: NAVIO, N0WRN) still work, and NAVIO
+  stays the default; anything else falls back to it. `isValidRegistration(text)`, `isRealRegistration(text)`.
 - Your own fuselage art: a 1024 x 256 canvas or texture where x runs from just behind the spinner (left) to the tail
   end (right), and y from the top of the body (top) to the keel (bottom) at each point along the length. Both sides
   of the airplane use the same picture. `drawPaint(ctx, livery)` draws the built-in patterns in that layout, and
@@ -534,7 +588,7 @@ The keys are in outlined groups in the side panel (each heading opens and closes
 | | 5 | Landing light |
 | | 4 | Taxi light |
 | | 6 | Panel light |
-| **Paint** | P / W / K / L | Next body pattern / next wing pattern / next color set / next named scheme |
+| **Paint** | P / W / K L / Y | Next body pattern / next wing pattern / previous and next color set (colors only, the pattern stays) / next named scheme (Shift+Y back) |
 | | R | Edit the tail number (paints as you type; Enter or leaving the box applies; Esc leaves) |
 | **View and camera** | V / 0 | Detail level: cycle high, medium, low / back to automatic |
 | | S | The three levels side by side |
@@ -547,12 +601,12 @@ The keys are in outlined groups in the side panel (each heading opens and closes
 Whorl's groups: Look; Engine; Doors; Flight controls; Searchlight; Lights; Paint; View and camera. Space starts or stops the engine (the rotor spools up and coasts down), D slides the cabin doors,
 Shift+D swings the pilot doors, arrows are the cyclic (they tilt the rotor disc), Z X the pedals, [ ] turn the
 searchlight, { } tilt it, T centers it, 4 lights it, 1 2 3 5 6 7 nav lights, beacons, strobes, landing light, cabin
-light and avionics; the side panel's LIGHT L .. LIGHT R bar shows where it points. P / W / K / L paint it (body
+light and avionics; the side panel's LIGHT L .. LIGHT R bar shows where it points. P / W / K L / Y paint it (body
 pattern, blade tips, color set, scheme), and the camera, detail, side-by-side and tail number keys work as for Needle.
 
 Bobbin's groups: Look; Engine; Flight controls; Lights; Paint; View and camera. ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
 stops the paramotor, E takes it off or puts it back, 1 nav lights, 3 strobe; the side panel's L BRAKE .. R BRAKE bar
-shows the brakes. P / W / K / L paint the canopy (pattern, underside, color set, scheme).
+shows the brakes. P / W / K L / Y paint the canopy (pattern, underside, color sets back and forth, scheme).
 
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each

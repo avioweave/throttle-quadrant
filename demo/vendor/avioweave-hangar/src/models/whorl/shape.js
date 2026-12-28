@@ -17,8 +17,9 @@ export const STATIONS = [
   [-1.2, 0.75, 0.55, 1.95, 2.8],
   [-0.4, 0.76, 0.55, 1.98, 2.8],
   [0.45, 0.73, 0.58, 1.96, 2.8],
-  [1.1, 0.58, 0.74, 1.88, 2.6],
-  [1.7, 0.32, 1.1, 1.72, 2.3],
+  // 0.6.2: the cabin's full section reaches farther back, so the sliding doors roll back over it on their rails
+  [1.1, 0.68, 0.63, 1.9, 2.7],
+  [1.7, 0.38, 1.02, 1.76, 2.4],
   [2.3, 0.19, 1.28, 1.63, 2.1],
   [4.5, 0.15, 1.34, 1.6, 2.0],
   [6.0, 0.115, 1.38, 1.58, 2.0],
@@ -59,7 +60,11 @@ export const WINDSCREEN = { u0: U(-2.48), u1: U(-1.22), v0: 0.5 };            //
 export const CHIN = { u0: U(-2.4), u1: U(-1.75), v0: 0.1, v1: 0.42 };          // the chin windows by the pilots' feet
 export const PILOT_DOOR = { z0: -1.15, z1: -0.32, v0: 0.1, v1: 0.93, win: { v0: 0.47, v1: 0.88, inset: 0.06 } };
 export const CABIN_DOOR = { z0: -0.24, z1: 0.62, v0: 0.12, v1: 0.9, win: { v0: 0.48, v1: 0.84, inset: 0.08 } };
-export const DOOR_SLIDE = { back: 0.82, out: 0.07 };   // the sliding door rolls back this far on its rails
+// the sliding door: it steps out (out.from -> out.to, meters off the skin) over the first `step` of its travel, then
+// rolls back `back` meters on rails that follow the skin, staying the same small distance off it all the way
+export const DOOR_SLIDE = { back: 0.62, step: 0.15, out: { from: 0.012, to: 0.03 } };
+/** The cabin, inside the body: from behind the nose to the bulkhead behind the rear bench, above the floor. */
+export const CABIN_ZONE = { z0: -2.3, z1: 0.75, floor: 0.68 };
 export const PILOT_SWING = 72;                         // degrees the hinged front doors open
 
 /** The openings as outlines in paint space: { windows, doors, doorWindows }, each a list of [[u, v], ...]. */
@@ -91,6 +96,11 @@ export const doorWindowAt = (u, v) => openings().doorWindows.some((p) => inside(
 export const COWL = { z0: -0.75, z1: 1.55, hw: 0.44, y0: 1.86, top: 2.3 };
 export const MAST = { z: -0.05, y0: 2.2, y1: 2.66, r: 0.075 };
 export const HUB = new THREE.Vector3(0, 2.68, MAST.z);
+// the rotor head: a hub on the mast, a blade grip per blade (the blade's root bolts into it) and the swashplate
+// below on the mast, with a pitch link up to each grip's pitch horn
+export const ROTOR_HEAD = { hubR: 0.17, hubH: 0.13, hinge: 0.18, gripIn: 0.08, gripOut: 0.5, gripR: 0.048, bladeRoot: 0.45, rootChord: 0.085, chord: 0.27,
+  swashY: -0.22, swashR: 0.15, sleeveR: MAST.r + 0.012, hornX: 0.26, hornZ: 0.09 };
+export const TAIL_HEAD = { hubR: 0.055, hubL: 0.09, bladeRoot: 0.035, rootChord: 0.06, chord: 0.12 };
 export const TAIL_ROTOR = new THREE.Vector3(-0.24, 1.86, 6.02);   // on the left of the fin, axis across the body
 
 // ---- tail surfaces

@@ -13,7 +13,7 @@ import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glas
 import { shimmerTexture, propDiscTexture, beamTexture, glowSprite, dimColor } from './textures.js';
 import { buildCabin, buildCabinShadow } from './cabin.js';
 import { fixture, BEACON_X } from './lights.js';
-import { MAIN_S, MAIN_LEG, MAIN_X, MAIN_WELL, NOSE_WELL, NOSE_Z, mainWellSpan } from './wells.js';
+import { MAIN_S, MAIN_LEG, MAIN_X, MAIN_WELL, NOSE_WELL, NOSE_Z, mainWellSpan, NOSE_FAIRING, MAIN_FAIRING } from './wells.js';
 import { haloDriver } from './halo.js';
 import { bootRings } from './boots.js';
 import { addLiveryShader } from '../../common/livery-design.js';
@@ -31,7 +31,7 @@ export const NOSE_STEER_DEG = 25;
 /** Pitot tube and mast sizes (meters; model units are meters). */
 export const PITOT = { radius: 0.004, length: 0.2, mastRoot: 0.012, mastFoot: 0.008 };
 /** Nose wheel fairing (an ellipsoid cap on the axle): semi-axes and how far aft its center sits. */
-export const NOSE_FAIRING = { x: 0.075, y: 0.235, z: 0.23, dz: 0, cover: 0.25 };   // cover: polar extent (x pi), small enough to fold into the well
+export { NOSE_FAIRING, MAIN_FAIRING };   // (wells.js: shared with the low level)
 
 /** The main well's walls and roof for one side (model frame): the bay and the leg slot as one outline. */
 function wellGeometry(side) {
@@ -82,6 +82,11 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
     well: std(0x3a3f45, { roughness: 0.92, metalness: 0.05, side: THREE.DoubleSide }),   // unpainted well interior (no livery)
     // the wings, tail and fin wear the surface paint picture (livery.js drawSurfacePaint)
     surface: std(0xffffff),
+    // painted parts that move or stand off the skin: gear doors, cowl flaps, inlet surrounds (they wear the skin or wing
+    // paint, mapped where they sit closed) and the wheel fairings (one scheme color, gear-paint.js)
+    skinPart: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05, side: THREE.DoubleSide }),
+    surfPart: std(0xffffff, { side: THREE.DoubleSide }),
+    fairing: std(0xffffff, { side: THREE.DoubleSide }),
     // the blades' dark finish and yellow tips are vertex colors of one sculpted mesh (prop.js)
     blade: std(0xffffff, { roughness: 0.6, vertexColors: true }),
     // nearly clear at both detailed levels: the cabin (high) or its simple stand-in (medium) shows through the same
@@ -98,6 +103,22 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   // a ring exactly at the cowl's aft edge, so no triangle spans the nose and body islands of a mask livery
   if (!zs.some((z) => Math.abs(z - NOSE_END) < 0.03)) { zs.push(NOSE_END); zs.sort((a, b) => a - b); }
   const rings = zs.map((z) => Array.from({ length: ringN }, (_, j) => bodyPoint(z, (j / ringN) * Math.PI * 2)));
+  // a part's paint uv in the pose where it sits closed against the skin: `stow` is the part -> model matrix there.
+  // uvFn = paintUV (the fuselage picture) or UV_WING (the wing picture). Mask liveries use the same matrix
+  // (userData.stowMatrix, livery-uv.js), so with the gear up a door's paint lines up with the skin round it.
+  function paintedPart(geo, stowM, uvFn) {
+    const g = stowM ? geo.clone().applyMatrix4(stowM) : geo;
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvFn(g), 2));
+    if (g !== geo) g.dispose();
+    return geo;
+  }
+  function stow(m, pos, euler, uvFn) {
+    const M4 = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(euler || new THREE.Euler()), new THREE.Vector3(1, 1, 1));
+    m.updateMatrix(); M4.multiply(m.matrix);
+    m.userData.stowMatrix = M4;
+    paintedPart(m.geometry, M4, uvFn);
+    return m;
+  }
   const fuseGeo = loft(rings, { capEnd: true, uv: paintUV });
   {
     // cut-outs in the skin's shader: the cabin opening under the canopy (you see in through the glass at both detailed
@@ -150,7 +171,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
         const sc = r > 1 ? 1 / r : 1;   // a rounded rectangle (squircle)
         return bodyPoint(zc + b * sc * dz / 2 * k, th0 + a * sc * dth / 2 * k, grow);
       }, 8, 4, new THREE.Vector3(0, THRUST_Y, zc + 1));
-      mesh(slot(0.004, 1.15), M.base, group, 'cowl-inlet-lip');
+      mesh(paintedPart(slot(0.004, 1.15), null, paintUV), M.skinPart, group, 'cowl-inlet-lip');
       mesh(slot(0.006, 1), M.exit, group, 'cowl-inlet');
     }
   }
@@ -320,7 +341,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
     const th = (u) => { const d = lerp(CF.t0, CF.t1, u) * DEG; return side < 0 ? d : Math.PI - d; };   // left: 198..262 deg; right mirrored
     const a = bodyPoint(CF.za, th(0), 0.006), b = bodyPoint(CF.za, th(1), 0.006), mid = a.clone().add(b).multiplyScalar(0.5);
     const hinge = new THREE.Group(); hinge.position.copy(mid); group.add(hinge);
-    mesh(surfacePatch((u, v) => bodyPoint(lerp(CF.za, CF.zb, v), th(u), 0.008 + 0.006 * v).sub(mid), P(8), P(4)), M.cowlFlap, hinge, 'cowl-flap');
+    { const m = mesh(surfacePatch((u, v) => bodyPoint(lerp(CF.za, CF.zb, v), th(u), 0.008 + 0.006 * v).sub(mid), P(8), P(4)), M.skinPart, hinge, 'cowl-flap'); stow(m, hinge.position, null, paintUV); }
     mesh(surfacePatch((u, v) => bodyPoint(lerp(CF.za + 0.06, CF.zb, v), th(u), 0.003), P(8), P(4)), M.exit, group, 'cowl-exit');
     // open = the back edge moves away from the body's center line: pick the rotation sign that does that
     const axis = b.clone().sub(a).normalize(), rear = bodyPoint(CF.zb, th(0.5), 0.008).sub(mid);
@@ -360,14 +381,15 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
     // a wheel fairing (spat) over the top and back of the main wheel; it folds into the wheel bay with the wheel
     {
       const f = new THREE.Group(); f.name = `fairing-${key}`; f.position.copy(w.position); pivot.add(f);
-      const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * 0.68);
-      shell.scale(0.082, WHEEL_R * 1.15, WHEEL_R * 1.38);   // narrow and short enough to fold inside the bay
-      mesh(shell, M.baseDS, f, 'fairing-shell');
+      const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * MAIN_FAIRING.cover);
+      shell.scale(MAIN_FAIRING.x, WHEEL_R * MAIN_FAIRING.y, WHEEL_R * MAIN_FAIRING.z);   // narrow and short enough to fold inside the bay
+      mesh(shell, M.fairing, f, 'fairing-shell');
     }
     // the strut door, fixed to the leg: folded, it closes the leg's slot in the wing
     const slot = MAIN_WELL.slot, ld = new THREE.BoxGeometry(0.008, slot.x1 - slot.x0 + 0.03, slot.zb - slot.za + 0.03);
     ld.translate(side * 0.05, -(slot.x1 - slot.x0 + 0.03) / 2 + 0.03, 0);
-    mesh(ld, M.base, pivot, 'leg-door');
+    // painted with the wing's underside where it closes the slot (the gear up)
+    stow(mesh(ld, M.surfPart, pivot, 'leg-door'), pivot.position, new THREE.Euler(0, 0, -side * (Math.PI / 2 - Math.atan(DIHEDRAL))), UV_WING);
     mains[key] = pivot;
     // the wheel well: a real recess (the lower skin is cut away over it in the wing's shader), walls and roof in a
     // dark unpainted interior color
@@ -376,7 +398,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
     const bay = MAIN_WELL.bay, x0 = side * bay.x0;
     const hingeGroup = new THREE.Group(); hingeGroup.position.set(x0, mainWellSpan(bay.x0, pz).lo - 0.004, pz); group.add(hingeGroup);
     const doorGeo = surfacePatch((u, v) => { const s = lerp(bay.x0, bay.x1 + 0.01, u), z = lerp(bay.za - 0.01, bay.zb + 0.01, v); return new THREE.Vector3(side * s - x0, mainWellSpan(s, z).lo - 0.004 - hingeGroup.position.y, z - pz); }, P(8), P(8));
-    mesh(doorGeo, M.baseDS, hingeGroup, 'main-door');
+    stow(mesh(doorGeo, M.surfPart, hingeGroup, 'main-door'), hingeGroup.position, null, UV_WING);
     innerDoors[key] = hingeGroup;
     if (side < 0) anchor('mainGear', 0, -MAIN_LEG * 0.5, 0, pivot);
   }
@@ -393,7 +415,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   {   // a fairing over the top of the nose wheel, centered on the axle and clear of the tire all round
     const shell = new THREE.SphereGeometry(1, D.wheelSeg, Math.max(6, D.wheelSeg / 2 | 0), 0, Math.PI * 2, 0, Math.PI * NOSE_FAIRING.cover);
     shell.scale(NOSE_FAIRING.x, NOSE_FAIRING.y, NOSE_FAIRING.z); shell.translate(0, -noseLeg, NOSE_FAIRING.dz);
-    mesh(shell, M.baseDS, steer, 'fairing-nose');
+    mesh(shell, M.fairing, steer, 'fairing-nose');
   }
   {
     const legX = 0.075, crown = new THREE.CylinderGeometry(0.03, 0.03, legX * 2 + 0.03, D.strutSeg); crown.rotateZ(Math.PI / 2); crown.translate(0, crownY, 0);
@@ -412,7 +434,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   for (const side of [-1, 1]) {
     const h = new THREE.Group(), y0 = section(NOSE_Z).bot - 0.014;
     h.position.set(side * (nhx + 0.005), y0, 0); group.add(h);
-    mesh(surfacePatch((u, v) => { const z = lerp(nza - 0.01, nzb + 0.01, v); return new THREE.Vector3(-side * (nhx + 0.005) * u, section(z).bot - 0.006 - y0, z); }, P(8), P(8)), M.baseDS, h, 'nose-door');
+    stow(mesh(surfacePatch((u, v) => { const z = lerp(nza - 0.01, nzb + 0.01, v); return new THREE.Vector3(-side * (nhx + 0.005) * u, section(z).bot - 0.006 - y0, z); }, P(8), P(8)), M.skinPart, h, 'nose-door'), h.position, null, paintUV);
     noseDoors.push([h, side]);
   }
 
@@ -527,10 +549,12 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   // place = { za, zb, vc, h }: along the body from za to zb, centered vc of the way down from the roof (0) to the
   // keel (1), h tall. The default sits between the wing and the stabilizer; a mask livery moves it into its body ID box.
   const MARKS_DEFAULT = { za: 0.75, zb: 2.6, vc: 0.58, h: 0.24 };
-  const marksGeometry = (side, { za, zb, vc, h }) => {
+  // or { za, zb, v0, v1 }: v0 .. v1 of the way down each local section (the slot interface, registration-look.js)
+  const marksGeometry = (side, { za, zb, vc, h, v0, v1 }) => {
     const yc = (z) => { const q = section(z); return q.top - (q.top - q.bot) * vc; };
     const g = surfacePatch((u, v) => {
-      const z = lerp(za, zb, u), y = yc(z) + (v - 0.5) * h;
+      const z = lerp(za, zb, u), q = section(z);
+      const y = v0 != null ? q.top - (q.top - q.bot) * lerp(v1, v0, v) : yc(z) + (v - 0.5) * h;
       return new THREE.Vector3(side * (sideX(z, y) + 0.004), y, z);
     }, P(16), P(4));
     const uv = g.attributes.uv;   // u along the length; the right side reverses it so the text reads left to right
@@ -548,14 +572,17 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   }
 
   // mask liveries (src/common/livery-design.js): the skin and the flying surfaces can paint from the design's masks
-  M.skin.userData.livery = 'skin'; M.surface.userData.livery = 'surface';
-  if (liveryU) { addLiveryShader(M.skin, liveryU); addLiveryShader(M.surface, liveryU); }
+  M.skin.userData.livery = 'skin'; M.surface.userData.livery = 'surface'; M.skinPart.userData.livery = 'skin'; M.surfPart.userData.livery = 'surface';
+  if (liveryU) for (const m of [M.skin, M.surface, M.skinPart, M.surfPart]) addLiveryShader(m, liveryU);
 
   if (D.merge) { mergeStill(group); mergeStill(jacks); }
 
   function setLivery(livery, { paint, marks: marksTex, surface, pc }) {
     M.skin.map = paint; M.skin.needsUpdate = true;
     M.surface.map = surface; M.surface.needsUpdate = true;
+    M.skinPart.map = paint; M.skinPart.needsUpdate = true;
+    M.surfPart.map = surface; M.surfPart.needsUpdate = true;
+    M.fairing.color.setHex(pc.fairing ?? livery.colors.base);
     tintBladeTips(bladeGeo, pc.propTip);
     M.base.color.setHex(livery.colors.base); M.baseDS.color.setHex(livery.colors.base);
     M.primary.color.setHex(pc.wingtips);

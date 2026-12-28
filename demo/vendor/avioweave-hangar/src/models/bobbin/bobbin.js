@@ -10,7 +10,7 @@
 //   glider.setParamotor(true | false);  glider.setLevel(...);  glider.lodStats();  glider.paintParts()
 import * as THREE from 'three';
 import { noLiveryApi } from '../../common/livery-catalog.js';
-import { normModelLivery, hexCss } from '../../common/paint.js';
+import { normModelLivery, hexCss, presetLivery } from '../../common/paint.js';
 import { makeLod, paintParts } from '../../common/lod-model.js';
 import { BOBBIN_PAINT, CELLS, canopyPaintAt } from './paint.js';
 import { buildBobbinLevel, BOBBIN_DETAIL } from './build.js';
@@ -108,6 +108,8 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
     setPattern: (p) => setLivery({ ...livery, pattern: p }),
     setSecond: (p) => setLivery({ ...livery, second: p }),
     setWingPattern: (p) => setLivery({ ...livery, second: p }),
+    /** A named scheme by name, e.g. setPreset('Charcoal & Gold'): pattern, second pattern and colors. */
+    setPreset: (name) => setLivery(presetLivery(BOBBIN_PAINT, name, livery)),
     bounds: { length: 3.2, span: ARC.A * 2 * Math.sin(ARC.theta), height: ARC.y0 + ARC.B + 0.5, hang: HANG.y },
   };
 }

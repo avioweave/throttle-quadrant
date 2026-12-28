@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { drawPaint, drawSurfacePaint, PAINT_W, PAINT_H, SURFACE_W, SURFACE_H, hexCss } from './livery.js';
 
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-const tex = (c, extra = {}) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; Object.assign(t, extra); return t; };
+export const tex = (c, extra = {}) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; Object.assign(t, extra); return t; };
 
 let GLOW = null;
 /** A soft round glow (shared by every light). */
@@ -62,6 +62,24 @@ export function marksTexture(text, color, outline) {
   g.fillStyle = hexCss(color); g.fillText(text, 256, 52, 500);
   const t = tex(c, { anisotropy: 4 });
   t.userData = { text };
+  return t;
+}
+/**
+ * Tail number marks in the slot-interface style (common/registration.js): letters in style.textColor and, when
+ * style.backing is 'panel', a rounded panel in style.panelColor hugging the text (15 % of the letter height round
+ * it). 512 x 96, text centered (Whorl's boom decal).
+ */
+export function registrationMarksTexture(text, style) {
+  const c = canvas(512, 96), g = c.getContext('2d'), letter = 56, pad = 0.15 * letter;
+  g.font = `700 ${letter / 0.73}px system-ui, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const w = Math.min(500 - 2 * pad, g.measureText?.(text)?.width || text.length * 0.66 * letter);
+  if (style.backing === 'panel') {
+    const pw = w + 2 * pad, ph = letter + 2 * pad, x = 256 - pw / 2, y = 48 - ph / 2;
+    g.fillStyle = style.panelColor; g.beginPath(); if (g.roundRect) g.roundRect(x, y, pw, ph, 0.25 * ph); else g.rect(x, y, pw, ph); g.fill();
+  }
+  g.fillStyle = style.textColor; g.fillText(text, 256, 48 + letter / 2, 500 - 2 * pad);
+  const t = tex(c, { anisotropy: 4 });
+  t.userData = { text, style };
   return t;
 }
 /** Instrument panel face, 512 x 128: six round gauges left, switches right; [color, glow] textures. */

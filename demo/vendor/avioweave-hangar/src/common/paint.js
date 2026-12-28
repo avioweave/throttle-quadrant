@@ -130,3 +130,19 @@ export function drawSidePaint(g, { pattern, colors }, w, h) {
     g.closePath(); g.fill();
   }
 }
+
+// names a scheme had before (so setPreset('private') still finds what is now 'Charcoal & Gold')
+const PRESET_ALIASES = { private: 'charcoal & gold' };
+/** A model's named scheme by name (case and spacing don't matter; 'charcoal and gold' finds 'Charcoal & Gold'), or null. */
+export function findPreset(decl, name) {
+  const key = (t) => String(t ?? '').toLowerCase().replace(/\band\b/g, '&').replace(/\s+/g, ' ').trim();
+  let k = key(name); k = PRESET_ALIASES[k] ?? k;
+  return (decl?.presets || []).find((p) => key(p.name) === k) || null;
+}
+/** The livery for a named scheme on a model (the pattern, second pattern and colors; the tail number stays). */
+export function presetLivery(decl, name, current = {}) {
+  const p = findPreset(decl, name);
+  if (!p) throw new RangeError(`no scheme named "${name}" (have: ${(decl?.presets || []).map((x) => x.name).join(', ')})`);
+  const second = p.second ?? p.wingPattern;
+  return { ...current, pattern: p.pattern, second, wingPattern: second, colors: { base: p.colors.base, primary: p.colors.primary, accent: p.colors.accent } };
+}

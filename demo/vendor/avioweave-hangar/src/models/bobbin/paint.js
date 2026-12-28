@@ -44,6 +44,7 @@ export const BOBBIN_PRESETS = [
   { name: 'high-vis', pattern: 'alternating', second: 'plain', colors: { base: 0xf2f2ee, primary: 0xff6a00, accent: 0x1a1a1a } },
   { name: 'cross-country', pattern: 'chevrons', second: 'reversed', colors: { base: 0xf4f4ef, primary: 0x1d3c78, accent: 0xd62b2b } },
   { name: 'forest', pattern: 'tips', second: 'plain', colors: { base: 0x2f5c3c, primary: 0xf3ead2, accent: 0xb06a30 } },
+  { name: 'Charcoal & Gold', pattern: 'tips', second: 'matching', colors: PALETTES.find((p) => p.name === 'Charcoal & Gold') },
 ];
 
 export const BOBBIN_PAINT = {

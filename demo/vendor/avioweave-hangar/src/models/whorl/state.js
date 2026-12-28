@@ -27,8 +27,11 @@ export const ROTOR = { mainRpm: 395, tailRatio: 6, get tailRpm() { return this.m
   blades: 3, tailBlades: 2, radius: 5.0, tailRadius: 0.8,
   // blades droop when stopped and cone upward as they speed up (lift against centrifugal force)
   droopDeg: -2.5, coneDeg: 3.5,
-  // cyclic: how far the rotor disc tilts; pedals: tail rotor blade pitch
-  tiltDeg: 6, pedalDeg: 14 };
+  // cyclic: full stick changes each main blade's pitch by about cyclicPitchDeg once a turn, and the disc (tip-path
+  // plane) tilts only a few degrees (tiltDeg); pedals: tail rotor blade pitch. Show systems tilts the disc
+  // DEMO_TILT times as far, so the effect is easy to see, and says so.
+  tiltDeg: 3, cyclicPitchDeg: 10, pedalDeg: 14 };
+export const DEMO_TILT = 2;
 export const SEARCHLIGHT = { panDeg: 120, tiltDeg: 90, rate: 0.5 };   // rate: fraction of the travel per second
 export const RATES = { doors: 0.8, pilotDoors: 1.2, controls: 3 };
 export const LIGHT_NAMES = ['nav', 'beacon', 'strobe', 'landing', 'searchlight', 'panel'];
@@ -81,8 +84,12 @@ export const rotorRpm = (rotor) => ({ main: unit(rotor) * ROTOR.mainRpm, tail: u
 export const coning = (rotor) => ROTOR.droopDeg + (ROTOR.coneDeg - ROTOR.droopDeg) * Math.min(1, unit(rotor) / 0.8) ** 2;
 /** The rotor disc's tilt in degrees from the cyclic (motion record); demo mode tilts it DEMO_SWING times further. */
 export function discTilt(m, mode = 'sim') {
-  const k = mode === 'demo' ? 1.5 : 1;
+  const k = mode === 'demo' ? DEMO_TILT : 1;
   return { roll: m.aileron * ROTOR.tiltDeg * k, pitch: m.elevator * ROTOR.tiltDeg * k, pedal: m.rudder * ROTOR.pedalDeg * k };
+}
+/** Each main blade's cyclic pitch amplitude in degrees from the stick: { lon (fore-aft), lat (sideways) }. */
+export function bladeCyclic(m) {
+  return { lon: m.elevator * ROTOR.cyclicPitchDeg, lat: m.aileron * ROTOR.cyclicPitchDeg };
 }
 /** Searchlight angles in degrees: pan (+ = right), tilt below the horizon (+ = down). */
 export const searchlightAngles = (m) => ({ pan: m.pan * SEARCHLIGHT.panDeg, tilt: m.tilt * SEARCHLIGHT.tiltDeg });

@@ -11,6 +11,10 @@ export const MAIN_WELL = {
   slot: { x0: 1.36, x1: 1.9, za: MAIN_PZ - 0.085, zb: MAIN_PZ + 0.085 },
 };
 /** The nose well: a box in the lower nose (|x| < hx, za..zb), roof at y. */
+// wheel fairings: nose (meters; cover = polar extent x pi, small enough to fold into the well) and mains (x in meters,
+// y and z times the wheel radius)
+export const NOSE_FAIRING = { x: 0.075, y: 0.235, z: 0.23, dz: 0, cover: 0.25 };
+export const MAIN_FAIRING = { x: 0.082, y: 1.15, z: 1.38, cover: 0.68 };
 export const NOSE_Z = -3.28;   // the nose gear's pivot (well from 20 cm ahead of it to where the folded wheel ends)
 export const NOSE_WELL = { hx: 0.13, za: NOSE_Z - 0.2, zb: NOSE_Z + 1.1, roof: 1.42, cut: 0.95 };
 export const WELL_ROOF_GAP = 0.01;   // the main well's roof sits this far under the upper skin

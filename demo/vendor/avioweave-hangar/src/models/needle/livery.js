@@ -38,31 +38,44 @@ export const LIVERY_PALETTES = [
   { name: 'red with white and navy', base: 0xa3161b, primary: 0xf4f4ef, accent: 0x1d2a58 },
   { name: 'charcoal and orange', base: 0xf0f0ee, primary: 0x363b42, accent: 0xe0702a },
   { name: 'silver and blue', base: 0xb9bec4, primary: 0x1d3c78, accent: 0xc9302c },
+  // 0.6.2: Lewis's pick on Whorl (with the belly band), and a light partner so the list keeps alternating
+  { name: 'gold and charcoal', base: 0xf2f2ee, primary: 0x2e3135, accent: 0xc9a227 },
+  { name: 'Charcoal & Gold', base: 0x2e3135, primary: 0xb9bec4, accent: 0xc9a227 },
 ];
 // Paint for the wings and tail (drawn by drawSurfacePaint). 'classic' is the original look: primary wingtips,
 // ailerons, elevator and rudder.
 // 'avioweave' (the default): colored wingtips and fin top, a navy fin leading edge and a sky-blue stripe up the fin.
 export const WING_PATTERNS = ['avioweave', 'classic', 'tip-bands', 'stripes', 'two-tone', 'checker', 'sunburst'];
-export const DEFAULT_REGISTRATION = 'NAVIO';   // not a real US mark: those need a digit 1-9 right after the N
+export const DEFAULT_REGISTRATION = 'NAVIO';   // made up on purpose (a real US mark needs a digit 1-9 right after the N); real formats are accepted too
 export const DEFAULT_LIVERY = { registration: DEFAULT_REGISTRATION, pattern: 'avioweave', wingPattern: 'avioweave', colors: LIVERY_PALETTES[0] };
 /** Named paint schemes: a whole livery each (the first is the default). */
 export const LIVERY_PRESETS = [
   { name: 'AvioWeave', pattern: 'avioweave', wingPattern: 'avioweave', colors: LIVERY_PALETTES[0] },
   { name: 'classic red and navy', pattern: 'stripes', wingPattern: 'classic', colors: LIVERY_PALETTES[2] },
+  { name: 'Charcoal & Gold', pattern: 'stripes', wingPattern: 'tip-bands', colors: LIVERY_PALETTES[15] },
 ];
 export const PAINT_W = 1024, PAINT_H = 256;
 export const SURFACE_W = 1024, SURFACE_H = 512;
 const FALLBACK_MARKS = 0x1d2a58, FALLBACK_LIGHT_MARKS = 0xf2f2ee;
 
 // ------------------------------------------------------------------ registration
-/** Upper case, letters and digits only, at most 6 characters. */
-export const cleanRegistration = (text) => String(text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-/** True for a mark that can't be a real US registration: N, then a character that is not 1-9, 2-6 characters. */
+/** Upper case; letters, digits and one dash (G-ABCD), at most 8 characters. */
+export const cleanRegistration = (text) => String(text ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 8);
+/** True for a made-up mark that can't be a real US registration (the default NAVIO): N, then not 1-9, 2-6 characters. */
 export const isMadeUpRegistration = (text) => typeof text === 'string' && /^N[A-Z0][A-Z0-9]{0,4}$/.test(text);
+// real formats: US N-numbers by the FAA's rules (N, a first digit 1-9, at most 5 characters after the N, at most two
+// letters and only at the end, no I or O: N1, N47AW, N12345, N1234Z), and the ICAO style of most other countries,
+// a 1-2 character nationality prefix, a dash and 1-5 letters or digits (C-GABC, G-ABCD, D-EABC, VH-ABC, JA-01)
+const US_N = /^N[1-9](?:[0-9]{0,4}|[0-9]{0,3}[A-HJ-NP-Z]|[0-9]{0,2}[A-HJ-NP-Z]{2})$/;
+const ICAO = /^(?!N-)(?:[A-Z][A-Z0-9]?|[0-9][A-Z])-[A-Z0-9]{1,5}$/;   // (US marks never take a dash)
+/** True for a real-format registration (US N-number or a prefix-dash mark). */
+export const isRealRegistration = (text) => typeof text === 'string' && (US_N.test(text) || ICAO.test(text));
+/** True for anything the models will paint: made-up N marks or real formats. */
+export const isValidRegistration = (text) => isMadeUpRegistration(text) || isRealRegistration(text);
 /** The registration to paint: the cleaned text when it follows the rule above, otherwise the default. */
 export function normRegistration(text) {
   const c = cleanRegistration(text);
-  return isMadeUpRegistration(c) ? c : DEFAULT_REGISTRATION;
+  return isValidRegistration(c) ? c : DEFAULT_REGISTRATION;
 }
 
 // ------------------------------------------------------------------ colors
@@ -94,9 +107,25 @@ export function parseColor(c, fallback = null) {
 }
 
 /** Fill in anything missing or unknown with the default (the AvioWeave scheme, NAVIO). */
-export function normLivery({ registration, pattern, wingPattern, colors } = {}) {
+// wheel fairings and spinner (gear-paint.js has the rule): a mode name or a fixed 0xRRGGBB color
+export const SLOT_MODES = ['base', 'primary', 'accent'];
+export const FAIRING_MODES = ['auto', ...SLOT_MODES];
+export const SPINNER_MODES = ['auto', 'metal', ...SLOT_MODES];
+/** Normalize a fairing / spinner setting: a mode name or a 0xRRGGBB number. */
+export function normSlot(v, modes, fallback = 'auto') {
+  if (v == null || v === '') return fallback;
+  if (typeof v === 'string' && modes.includes(v.trim().toLowerCase())) return v.trim().toLowerCase();
+  const n = parseColor(v, null);
+  return n == null ? fallback : n;
+}
+
+export const BACKING_MODES = ['default', 'auto', 'none', 'panel'];
+export function normLivery({ registration, pattern, wingPattern, colors, fairing, spinner, backing, textColor } = {}) {
   const d = DEFAULT_LIVERY.colors, c = colors || {};
   return {
+    fairing: normSlot(fairing, FAIRING_MODES), spinner: normSlot(spinner, SPINNER_MODES),
+    // tail number (registration-look.js): backing 'default' = the design's own (auto without a design); text color
+    backing: BACKING_MODES.includes(backing) ? backing : 'default', textColor: textColor == null || textColor === 'auto' ? 'auto' : (parseColor(textColor, null) == null ? 'auto' : '#' + parseColor(textColor).toString(16).padStart(6, '0').toUpperCase()),
     registration: normRegistration(registration),
     pattern: LIVERY_PATTERNS.includes(pattern) ? pattern : DEFAULT_LIVERY.pattern,
     wingPattern: WING_PATTERNS.includes(wingPattern) ? wingPattern : DEFAULT_LIVERY.wingPattern,
