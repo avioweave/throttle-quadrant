@@ -309,10 +309,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.5
+npm install three github:lewismoten/avioweave-hangar#v0.6.6
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.5"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.6"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -324,7 +324,7 @@ files (copy `src/` anywhere you like):
   import { buildNeedle } from './vendor/avioweave-hangar/src/index.js';
 
   const plane = buildNeedle({ registration: 'NAVIO', mode: 'sim' });   // the AvioWeave paint scheme
-  scene.add(plane.group);                      // a THREE.LOD: three levels of detail in one object
+  scene.add(plane.group);                      // a THREE.LOD: five stages of detail in one object
   plane.group.position.set(0, -plane.groundY, 0);   // stand it on y = 0
 
   function frame(dt) {                          // dt = seconds since the last frame
@@ -415,7 +415,7 @@ import { buildNeedle, buildModel, MODELS, VERSION } from '@lewismoten/avioweave-
 | `paint` | drawn for you | A ready-made fuselage texture (`THREE.Texture`) or canvas, 1024 x 256 (see Paint). |
 | `level` | `'auto'` | Which level of detail to show: `'high'`, `'medium'`, `'low'`, or `'auto'` (switch by camera distance). |
 | `levels` | all three | Build only some levels, e.g. `['high']` or `['low']`, to save memory. |
-| `lodDistances` | `{ medium: 25, low: 70 }` | Meters from the camera where each level starts (with `level: 'auto'`). |
+| `lodDistances` | `{ medium: 25, low: 70, far: 200, dot: 800 }` | Where each stage starts with `level: 'auto'`: meters from a 50-degree camera (a narrower lens or zoom stretches them, 0.6.6). |
 | `trimTabColor` | the primary color | Paint the trim tab another color, e.g. `0xff9f1c` to make it easy to spot. |
 | `jacks` | `true` | Show the three stands that hold it up in a hangar (so the gear can swing). |
 
@@ -426,7 +426,7 @@ import { buildNeedle, buildModel, MODELS, VERSION } from '@lewismoten/avioweave-
 | `group` | The `THREE.LOD` to add to your scene (same object as `lod`). |
 | `update(state, dt)` | Move everything toward `state` over `dt` seconds. Returns `view`. |
 | `view` | What is shown right now (see below), handy for HUDs and tests. |
-| `setLevel(level)` | `'high'`, `'medium'`, `'low'`, `'auto'` (or 0, 1, 2). |
+| `setLevel(level)` | `'high'`, `'medium'`, `'low'`, `'far'`, `'dot'`, `'auto'` (or 0 .. 4). |
 | `level` / `levelChoice` | The level being drawn / what was asked for (`'auto'` or a fixed level). |
 | `lodStats()` | `{ high: { triangles, drawCalls, distance }, medium: ..., low: ... }` for what each level would draw now. |
 | `setLivery({ registration, pattern, colors }, paint?)` | Repaint everything (all levels). |
@@ -470,8 +470,9 @@ throws on bad input. `normState(state)` (exported) shows exactly what the model 
 
 ## Levels of detail (LOD)
 
-A model drawn small in the distance doesn't need all its triangles. Needle comes as three versions of the same
-airplane inside one `THREE.LOD`, and three.js picks one each frame by distance from the camera.
+A model drawn small in the distance doesn't need all its triangles. Every model comes as three built versions
+inside one `THREE.LOD`, plus two far stages (0.6.6) made from the low level, and it picks one each frame by its size
+on screen.
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
@@ -479,13 +480,30 @@ airplane inside one `THREE.LOD`, and three.js picks one each frame by distance f
 | `medium` | 7,500 | 99 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
 | `low` | 1,294 | 19 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture (the same upper and lower pictures, never stretched across the leading or trailing edge), the black boot bands (matte rubber, their own mesh) and prop boots, the rest has colors baked in; the canopy is opaque tinted glass shaded to match the detailed levels' glass over the cabin. Still moves its gear, propeller, flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps or pitot tube; the wheel fairings (0.6.2) are 18-facet shells in the fairing color. |
 
+| `far` | 876 | 19 | (0.6.6) The low level with its vertices clustered on a 30 cm grid (about a pixel at 200 m). Same meshes, same materials, same paint and design, lights and animation; thin parts (blades, struts, skids) keep their width; parts under 30 cm drop out. |
+| `dot` | 20 | 1 | (0.6.6) One lit blob the model's size, two-toned like the model (each vertex takes the mean color of the surfaces facing its way, read from the paint picture or design), plus the lit lights as glows of at least 6 pixels. |
+
+Whorl: high 24,282 / 94, medium 6,324 / 63, low 1,222 / 36, far 800 / 29, dot 20 / 1. Bobbin: high 23,828 / 76,
+medium 7,386 / 34, low 1,540 / 29, far 1,274 / 22, dot 20 / 1 (lines hidden).
+
+**Switching (0.6.6).** The stage follows the model's size on screen, not raw distance: the distances (`medium` 25,
+`low` 70, `far` 200, `dot` 800 m; Bobbin 40 / 110 / 260 / 900) are for a 50-degree vertical field of view, and a
+narrower lens or `camera.zoom` stretches them, so a zoomed-in camera keeps the detail. Each threshold has a 10 %
+hysteresis band (5 % either side): a model sitting on a threshold doesn't flicker between two stages.
+`setLevel('far' | 'dot')` fixes a stage like the others; `plane.stages` lists them, `plane.level` says which is shown.
+
+**Colors never change between stages.** far uses the low level's own materials. test/browser-lod.mjs renders low
+and far at 200 m (260 m for Bobbin) for Needle (default, Charcoal & Gold, the Monarch design), Whorl (default and a
+preset) and Bobbin: mean color within 2 levels, pixel count within 5 %. At the dot distance it compares the "ink"
+(coverage x color against the sky) of low and dot: within 18 % for every case (the test allows 30 %).
+
 Every level shows the same colors in the same places (0.6.1): the boot bands come from one description
 (`boots.js`), the wing pictures are chosen per triangle, and test/browser-needle.mjs renders high, medium and low from
 the same camera for every scheme, wing pattern and two Fleet liveries and compares the mean color per region.
 0.6.2 was the Whorl review release plus Needle's nose, gear and tail-number paint; 0.6.3 adds the surface-detail
 layer (below) and fixes Bobbin's cage and speed bar; 0.6.4 splits the avionics into two buses; 0.6.5 makes the split
-plain to see (panel layout, autopilot strip, demo keys, Cabin view); 0.6.6 cuts the draw calls and adds two far
-levels.
+plain to see (panel layout, autopilot strip, demo keys, Cabin view); 0.6.6 adds the far and dot stages and
+screen-size switching. Instanced far pools for crowds are still to come.
 
 ### Surface detail (0.6.3)
 
@@ -589,8 +607,8 @@ so the numbers change a little with what is switched on. `plane.lodStats()` give
 Guidance:
 
 - **One airplane the player looks at** (a hangar, a cockpit game, a menu): `level: 'high'`.
-- **A few airplanes around an airport**: `level: 'auto'` (the default). Medium starts at 25 m and low at 70 m from
-  the camera; change them with `lodDistances`.
+- **A few airplanes around an airport**: `level: 'auto'` (the default). Medium starts at 25 m, low at 70 m, far at
+  200 m and dot at 800 m (for a 50-degree view; screen size decides); change them with `lodDistances`.
 - **Many airplanes** (traffic, parked rows): `levels: ['medium', 'low']` or just `['low']`, to skip building the
   cabin at all.
 - All levels share one paint texture and keep the same outline and colors, so the switch is hard to spot. The low
@@ -656,7 +674,7 @@ The keys are in outlined groups in the side panel (each heading opens and closes
 | | 6 | Panel light |
 | **Paint** | P / W / K L / Y | Next body pattern / next wing pattern / previous and next color set (colors only, the pattern stays) / next named scheme (Shift+Y back) |
 | | R | Edit the tail number (paints as you type; Enter or leaving the box applies; Esc leaves) |
-| **View and camera** | V / 0 | Detail level: cycle high, medium, low / back to automatic |
+| **View and camera** | V / 0 | Detail level: cycle high, medium, low, far, dot / back to automatic |
 | | S | The three levels side by side |
 | | N | Dim hangar / daylight |
 | | Shift+1 .. Shift+6 | Camera: nose close-up, tail and elevator, left wing, cabin, three-quarter view, top view |

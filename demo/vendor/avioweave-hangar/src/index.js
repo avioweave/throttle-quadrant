@@ -21,7 +21,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.6.5';
+export const VERSION = '0.6.6';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -99,6 +99,7 @@ export {
   flashesPerMinute, BOOT_CYCLE, bootInflation,
 } from './models/needle/state.js';
 export { LOD_LEVELS, DEFAULT_LOD_DISTANCES, levelName, countDraw } from './models/needle/lod.js';
+export { STAGES as LOD_STAGES, pickStage, screenDistance } from './common/lod-stages.js';   // (0.6.6)
 export {
   PAINT_ROLES, ROLE_KEY, roleColor, PALETTES, normColors, paintProblems, normModelLivery, stepList, SIDE_PATTERNS, sideBands, sidePaintAt,
   drawSidePaint,

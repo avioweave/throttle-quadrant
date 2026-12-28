@@ -10,7 +10,9 @@ import * as THREE from 'three';
 
 export const LOD_LEVELS = ['high', 'medium', 'low'];
 /** Meters from the camera where each level starts (three.js THREE.LOD distances). */
-export const DEFAULT_LOD_DISTANCES = { high: 0, medium: 25, low: 70 };
+// (0.6.6: far and dot, the stages on the low level in src/common/lod-stages.js; distances for a 50-degree view)
+export const DEFAULT_LOD_DISTANCES = { high: 0, medium: 25, low: 70, far: 200, dot: 800 };
+const STAGE_NAMES = ['high', 'medium', 'low', 'far', 'dot'];
 
 // what the high and medium builders make
 export const DETAIL = {
@@ -20,10 +22,10 @@ export const DETAIL = {
     wheelSeg: 10, tireSeg: 5, strutSeg: 6, lens: [6, 4], canopy: [8, 4], frameSeg: [40, 4], patch: 0.5, spinnerSeg: 10, merge: true, shimmer: false },
 };
 
-/** Normalize a level choice: 'high' | 'medium' | 'low' | 0 | 1 | 2, or 'auto'. Returns the name or 'auto' (default). */
+/** Normalize a level choice: 'high' | 'medium' | 'low' | 'far' | 'dot' | 0 .. 4, or 'auto'. Returns the name or 'auto' (default). */
 export function levelName(x) {
-  if (typeof x === 'number' && LOD_LEVELS[x]) return LOD_LEVELS[x];
-  if (typeof x === 'string' && (LOD_LEVELS.includes(x) || x === 'auto')) return x;
+  if (typeof x === 'number' && STAGE_NAMES[x]) return STAGE_NAMES[x];
+  if (typeof x === 'string' && (STAGE_NAMES.includes(x) || x === 'auto')) return x;
   return 'auto';
 }
 

@@ -66,7 +66,7 @@ function discTexture(tips, tail = false) {
 }
 
 export function buildWhorl({ registration, pattern, second, wingPattern, colors, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
-  const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv]), { levels, distances: lodDistances });
+  const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv]), { levels, distances: lodDistances, far: { blob: 0.88 } });   // (the cabin is a compact shape: measured, browser-lod.mjs)
   const { lod, L, built } = lodm;
   const main = L[built[0]];
 
@@ -91,6 +91,7 @@ export function buildWhorl({ registration, pattern, second, wingPattern, colors,
     const tips = TIP_COLORS[livery.second] || [];
     const discTex = discTexture(tips), tailDiscTex = discTexture(tips, true);
     for (const k of built) L[k].setLivery(livery, { paint, mask: mk, doorMask: mk.door, glassMask: mk.glass, marks, tips, discTex, tailDiscTex });
+    lodm.refresh();   // the dot's mean color (0.6.6)
     for (const t of own) t.dispose();
     own = [paint, marks, discTex, tailDiscTex];
     view.livery = { ...livery, marks: marksCol };
@@ -131,7 +132,7 @@ export function buildWhorl({ registration, pattern, second, wingPattern, colors,
       // Show systems on Whorl: the disc tilts DEMO_TILT times as far and the searchlight's aim line shows. There is no
       // rotor de-ice on a light helicopter, so nothing glows (and there is no tip-path ring any more)
       highlights: { tiltScale: visualMode === 'demo' ? 2 : 1, aimLine: visualMode === 'demo' && Lt.searchlight !== undefined },
-      level: lodm.current(),
+      level: lodm.stage(),
     });
     return view;
   }
@@ -147,7 +148,7 @@ export function buildWhorl({ registration, pattern, second, wingPattern, colors,
     paint: WHORL_PAINT,
     /** Which parts take which paint role, read from the built meshes: { base: [names], stripe: [...], accent: [...] }. */
     paintParts: () => paintParts(L[built[0]].group),
-    get mode() { return visualMode; }, get level() { return lodm.current(); }, get levelChoice() { return lodm.choice; },
+    get mode() { return visualMode; }, get level() { return lodm.stage(); }, stages: lodm.stages.slice(), lodStages: lodm, get levelChoice() { return lodm.choice; },
     get livery() { return livery; },
     setRegistration: (text) => setLivery({ ...livery, registration: text }),
     setColors: (c = {}) => setLivery({ ...livery, colors: { ...livery.colors, ...c } }),

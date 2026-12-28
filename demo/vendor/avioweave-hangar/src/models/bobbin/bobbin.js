@@ -17,7 +17,7 @@ import { buildBobbinLevel, BOBBIN_DETAIL } from './build.js';
 import { MOUTH, ARC, HANG } from './shape.js';
 import { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, flashOn, normMode } from './state.js';
 
-export const BOBBIN_LOD_DISTANCES = { medium: 40, low: 110 };
+export const BOBBIN_LOD_DISTANCES = { medium: 40, low: 110, far: 260, dot: 900 };
 const TEX_W = 1024, TEX_H = 512;
 
 /** The canopy picture: u = span (left tip .. right tip), v = around the airfoil (upper trailing edge .. leading edge ..
@@ -57,6 +57,7 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
     drawCanopy(c.getContext('2d'), livery);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
     for (const k of built) L[k].setLivery(livery, { canopyTex: t });
+    lodm.refresh();   // the dot's mean color (0.6.6)
     if (own) own.dispose(); own = t;
     view.livery = { ...livery };
     return livery;
@@ -85,7 +86,7 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
       rpm, propAngle, propDisc: blur, paramotor: fitted,
       lights: { ...n.lights, blink: n.blink }, lit: { ...lit }, mode: visualMode,
       highlights: { lineColors: visualMode === 'demo', propArc: visualMode === 'demo' && fitted && rpm > 0 },
-      level: lodm.current(),
+      level: lodm.stage(),
     });
     return view;
   }
@@ -101,7 +102,7 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setParamotor, setJacks() {},
     paint: BOBBIN_PAINT,
     paintParts: () => paintParts(L[built[0]].group),
-    get mode() { return visualMode; }, get level() { return lodm.current(); }, get levelChoice() { return lodm.choice; },
+    get mode() { return visualMode; }, get level() { return lodm.stage(); }, stages: lodm.stages.slice(), lodStages: lodm, get levelChoice() { return lodm.choice; },
     get livery() { return livery; }, get paramotor() { return fitted; },
     setRegistration: () => livery,   // a paraglider wears no tail number
     setColors: (c = {}) => setLivery({ ...livery, colors: { ...livery.colors, ...c } }),

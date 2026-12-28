@@ -21,7 +21,8 @@ import { normLivery, partColors } from './livery.js';
 import { fairingColor, fairingSlot, spinnerColor } from './gear-paint.js';
 import { sharedDetail, setFinishUniforms } from './surface-detail.js';
 import { normState, restMotion, stepMotion, flashOn, surfaceAngles, bootInflation, normMode, LIMITS, clamp } from './state.js';
-import { LOD_LEVELS, DEFAULT_LOD_DISTANCES, DETAIL, levelName, countDraw } from './lod.js';
+import { LOD_LEVELS, DETAIL } from './lod.js';
+import { makeLod } from '../../common/lod-model.js';
 import { paintTexture, surfaceTexture, canvas, tex } from './textures.js';
 import { slotTexture } from './surface-detail.js';
 const slotFallback = slotTexture('base');
@@ -33,17 +34,12 @@ import { Z0, Z1, WING } from './shape.js';
 const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 
 export function buildNeedle({ registration, pattern, wingPattern, colors, fairing, spinner, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true, surfaceDetail = true, finish } = {}) {
-  const built = LOD_LEVELS.filter((l) => levels.includes(l));
-  if (!built.length) built.push('high');
-  const dist = { ...DEFAULT_LOD_DISTANCES, ...lodDistances };
-  const lod = new THREE.LOD(); lod.name = 'needle';
-  const L = {};
   const liveryU = liveryUniforms();   // shared by every level's skin and surfaces (mask liveries)
   const detailShared = sharedDetail();   // surface detail on / off and the finish per slot (surface-detail.js)
-  for (const name of built) {
-    L[name] = name === 'low' ? buildLow({ trimTabColor, liveryU, detailShared }) : buildDetailed(DETAIL[name], { trimTabColor, liveryU, detailShared });
-    lod.addLevel(L[name].group, built[0] === name ? 0 : dist[name]);
-  }
+  // the levels, plus far and dot on the low level, switched by screen size (src/common/lod-model.js, 0.6.6)
+  const lodm = makeLod('needle', (name) => (name === 'low' ? buildLow({ trimTabColor, liveryU, detailShared }) : buildDetailed(DETAIL[name], { trimTabColor, liveryU, detailShared })),
+    { levels, distances: lodDistances, liveryU, far: { cell: 0.3 } });
+  const { lod, L, built } = lodm;
   const main = L[built[0]];   // anchors and lamps come from the most detailed level that was built
 
   // ---- paint
@@ -69,6 +65,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
     for (const t of own) t.dispose();
     own = [marks, surface, ...(slots.own || [])]; if (paintTex !== paintSrc) own.push(paintTex);
     view.livery = { ...livery, marks: pc.marks, fairingColor: pc.fairing, spinnerColor: pc.spinner };
+    lodm.refresh();   // the dot's mean color
     view.registration = { text: look.text, backing: look.style.backing, requested: look.style.requested, textColor: look.style.textColor, contrast: look.style.contrast, panelColor: look.style.panelColor, slot: look.slot, place: look.place, letterM: +look.letterM.toFixed(3) };
     return livery;
   }
@@ -126,20 +123,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
   }
 
   // ---- level of detail
-  let chosen = 'auto';
-  function setLevel(x) {
-    chosen = levelName(x);
-    if (chosen !== 'auto' && !L[chosen]) chosen = built[0];
-    lod.autoUpdate = chosen === 'auto';
-    const idx = chosen === 'auto' ? lod.getCurrentLevel() : built.indexOf(chosen);
-    lod.levels.forEach((lv, i) => { lv.object.visible = i === idx; });
-    lod._currentLevel = idx;
-    return chosen;
-  }
-  const currentLevel = () => built[lod.getCurrentLevel()] || built[0];
-  function lodStats() {
-    return Object.fromEntries(built.map((k) => [k, { ...countDraw(L[k].group), distance: k === built[0] ? 0 : dist[k] }]));
-  }
+  const setLevel = (x) => lodm.setLevel(x), currentLevel = () => lodm.stage(), lodStats = () => lodm.stats();
 
   // ---- shared animation
   let motion = restMotion(), propAngle = 0, apparent = 0, time = 0, deIceSince = -1, last = {};
@@ -212,7 +196,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
     update, setLivery, view, setLevel, lodStats, setJacks, setMode, setDesign, applyDesign, setDesignColors,
     get design() { return design; }, get designAtlas() { return designAtlas; }, liveryUniforms: liveryU,
     get mode() { return visualMode; },
-    get level() { return currentLevel(); }, get levelChoice() { return chosen; },
+    get level() { return currentLevel(); }, get levelChoice() { return lodm.choice; }, stages: lodm.stages.slice(), lodStages: lodm,
     get livery() { return livery; },
     setRegistration: (text) => setLivery({ ...livery, registration: text }),
     setColors: (c = {}) => setLivery({ ...livery, colors: { ...livery.colors, ...c } }),
