@@ -71,7 +71,7 @@ heli.update({ rotor: 1, lights: { nav: true, beacon: true, searchlight: true }, 
 | `pilotDoors` | a number or `{ left, right }` 0..1 | 0 | The hinged pilot doors swing 72 degrees about their front edges. |
 | `searchlight` | `{ pan: -1..1, tilt: 0..1 }` | `{ pan: 0, tilt: 0.35 }` | Pan up to 120 degrees each way, tilt from straight ahead to straight down; it slews at half its travel a second. Lit, the beam lights a spot where it meets the ground (y = 0). |
 | `lights` | `{ nav, beacon, strobe, landing, searchlight, panel }` | all off | Red and green nav lights on the stabilizer tips, white tail light, red beacons on the fin and belly, strobes, landing light under the nose. Same flash rates as Needle (`blink: true`). |
-| `avionics`, `cabinBright`, `blink`, `instant` | | | As for Needle. Avionics light the screens and a small panel light; the dome light (`lights.panel`) works with the avionics on or off. |
+| `avionics`, `avionicsBus1`, `avionicsBus2`, `cabinBright`, `blink`, `instant` | | | As for Needle. Avionics light the screens and a small panel light (0.6.4: one bus lights them at half brightness, both at full; Whorl's screens are not split per bus yet); the dome light (`lights.panel`) works with the avionics on or off. |
 
 Whorl 0.6.2 (Lewis's review, each item measured in test/whorl-062.test.mjs and test/browser-whorl.mjs):
 
@@ -309,10 +309,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.3
+npm install three github:lewismoten/avioweave-hangar#v0.6.4
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.3"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.4"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -449,7 +449,8 @@ import { buildNeedle, buildModel, MODELS, VERSION } from '@lewismoten/avioweave-
 | `rpm` | 0 and up | 0 | Below ~250 the blades turn at their real speed; above ~750 a disc only. |
 | `lights` | `{ nav, beacon, strobe, taxi, landing, panel }` true/false | all off | |
 | `blink` | true/false | false | true: the beacon and strobes flash at the real rates above. false: they glow steadily. |
-| `avionics`, `pitotHeat`, `deIce`, `propHeat` | true/false | false | The boot cycle starts when `deIce` turns on. |
+| `avionics`, `pitotHeat`, `deIce`, `propHeat` | true/false | false | The boot cycle starts when `deIce` turns on. `avionics: true` means both avionics buses on. |
+| `avionicsBus1`, `avionicsBus2` | true/false | follow `avionics` | (0.6.4) Each avionics bus on its own, as on a typical light single: bus 1 lights the upper radio stack (COM/NAV 1, transponder), bus 2 the lower one (COM/NAV 2, audio panel, autopilot). The cabin's red glow scales with how many are lit. An unset bus follows `avionics`; `normState` reports `avionics` true when either bus is on. |
 | `cowlOpen` | 0..1 (or true/false) | 0 | Travels in about half a second. |
 | `cabinBright` | 0 and up | 1 | Scales the cabin lights (try 2 in daylight). |
 | `controls` | `{ aileron, elevator, rudder }` -1..1 | 0 | Full travel: ailerons 18 degrees, elevator 22, rudder 25. Each travels fully in a third of a second. |
@@ -474,7 +475,7 @@ airplane inside one `THREE.LOD`, and three.js picks one each frame by distance f
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 26,806 | 161 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
+| `high` | 26,808 | 162 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
 | `medium` | 7,500 | 99 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
 | `low` | 1,294 | 19 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture (the same upper and lower pictures, never stretched across the leading or trailing edge), the black boot bands (matte rubber, their own mesh) and prop boots, the rest has colors baked in; the canopy is opaque tinted glass shaded to match the detailed levels' glass over the cabin. Still moves its gear, propeller, flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps or pitot tube; the wheel fairings (0.6.2) are 18-facet shells in the fairing color. |
 
@@ -482,7 +483,8 @@ Every level shows the same colors in the same places (0.6.1): the boot bands com
 (`boots.js`), the wing pictures are chosen per triangle, and test/browser-needle.mjs renders high, medium and low from
 the same camera for every scheme, wing pattern and two Fleet liveries and compares the mean color per region.
 0.6.2 was the Whorl review release plus Needle's nose, gear and tail-number paint; 0.6.3 adds the surface-detail
-layer (below); 0.6.4 cuts the draw calls and adds two far levels.
+layer (below) and fixes Bobbin's cage and speed bar; 0.6.4 splits the avionics into two buses; 0.6.5 cuts the draw
+calls and adds two far levels.
 
 ### Surface detail (0.6.3)
 

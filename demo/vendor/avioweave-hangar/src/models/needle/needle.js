@@ -176,7 +176,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
     const boots = n.deIce ? bootInflation(time - deIceSince) : 0;
     const angles = surfaceAngles(motion, visualMode), realAngles = surfaceAngles(motion, 'sim');
     const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, motion, angles, lit, time, mode: visualMode, boots,
-      cabin: { panel: Lt.panel, avionics: n.avionics, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat };
+      cabin: { panel: Lt.panel, avionics: n.avionics, bus1: n.avionicsBus1, bus2: n.avionicsBus2, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat };
     for (const k of built) L[k].pose(p);
     // what is shown, for apps and tests
     Object.assign(view, {
@@ -184,7 +184,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
       // the sliding canopy: 0 shut .. 1 open (cabinDoors: the 0.1 name, both sides = the canopy)
       canopy: motion.canopy, canopyOpen: motion.canopy > 0.98, cabinDoors: { left: motion.canopy, right: motion.canopy },
       rpm: n.rpm, propAngle, propDisc: blur,
-      lights: { ...Lt, taxiShining, blink: n.blink }, lit: { ...lit }, cabin: { panel: Lt.panel, avionics: n.avionics },
+      lights: { ...Lt, taxiShining, blink: n.blink }, lit: { ...lit }, cabin: { panel: Lt.panel, avionics: n.avionics, bus1: n.avionicsBus1, bus2: n.avionicsBus2 },
       pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat, boots, mode: visualMode,
       highlights: { pitotGlow: visualMode === 'demo' && n.pitotHeat, deIceGlow: visualMode === 'demo' && n.deIce },
       cowl: n.cowlOpen, cowlFlap: motion.cowl, cowlDeg: Math.round(smooth(motion.cowl) * LIMITS.cowlDeg),

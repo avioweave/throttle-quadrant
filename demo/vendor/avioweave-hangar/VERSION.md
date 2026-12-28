@@ -4,6 +4,6 @@ Copied by `npm run sync-hangar` from the installed package. Do not edit these fi
 change the hangar repository, tag a release, bump the version in package.json, then sync again.
 
 - Package: @lewismoten/avioweave-hangar
-- Version: 0.6.3
-- Commit: 3b142715a16d8bf38f543ea6aa578a4824e5456f
+- Version: 0.6.4
+- Commit: 60e927e98183646e6486b2161d29e09a8dbbf2c1
 - Source: https://github.com/lewismoten/avioweave-hangar
