@@ -27,6 +27,22 @@ function cabinLit(m, U) {
   };
 }
 
+/**
+ * The medium level's cabin: what you see through the glass from medium distance, in the same colors as the high
+ * level's cabin (lining, floor, seat shapes, panel), a handful of triangles, no lights. Returns { group }.
+ */
+export function buildCabinShadow(mesh, std) {
+  const group = new THREE.Group(); group.name = 'cabin-shadow';
+  const rings = [];
+  for (let i = 0; i <= 4; i++) { const z = lerp(CABIN.za, CABIN.zb, i / 4); rings.push(Array.from({ length: 16 }, (_, j) => bodyPoint(z, (j / 16) * Math.PI * 2, -0.02))); }
+  mesh(loft(rings, { capStart: true, capEnd: true }), std(0x6a655d, { roughness: 0.85, side: THREE.BackSide }), group, 'cabin-lining');
+  const dark = std(0x34383e, { roughness: 0.6 }), box = (w, h, d, x, y, z, name) => { const m = mesh(new THREE.BoxGeometry(w, h, d), dark, group, name); m.position.set(x, y, z); };
+  box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, 0, FLOOR_Y, (CABIN.za + CABIN.zb) / 2, 'cabin-floor');
+  for (const [name, x, z, w, back] of SEATS) { box(w, 0.36, 0.46, x, FLOOR_Y + 0.18, z, name); box(w, back, 0.1, x, FLOOR_Y + 0.33 + back / 2, z + 0.25, name + '-back'); }
+  box(0.86, 0.2, 0.08, 0, 1.42, -1.72, 'panel');
+  return { group, set() {} };
+}
+
 /** Build the cabin. Returns { group, set({ panel, avionics, bright }) }. */
 export function buildCabin(mesh, std0) {
   const group = new THREE.Group(); group.name = 'cabin';
@@ -39,7 +55,11 @@ export function buildCabin(mesh, std0) {
   for (let i = 0; i <= 12; i++) { const z = lerp(CABIN.za, CABIN.zb, i / 12); rings.push(Array.from({ length: 40 }, (_, j) => bodyPoint(z, (j / 40) * Math.PI * 2, -0.02))); }
   mesh(loft(rings, { capStart: true, capEnd: true }), lining, group, 'cabin-lining');
   const floorY = 0.98;
-  box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, std(0x3d3a35, { roughness: 0.95 }), 0, floorY, (CABIN.za + CABIN.zb) / 2, group, 'cabin-floor');
+  const floorMat = std(0x3d3a35, { roughness: 0.95 });
+  box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, floorMat, 0, floorY, (CABIN.za + CABIN.zb) / 2, group, 'cabin-floor');
+  // the wing spar's carry-through cover: a carpeted hump across the cabin under the front seats (the spar runs
+  // through the body below it; the wing itself stops at the side wall), as on real low-wing singles
+  box(0.92, CARRY.h, CARRY.d, floorMat, 0, floorY + CARRY.h / 2, CARRY.z, group, 'carry-through');
   // seats: dark gray upholstery
   group.add(buildSeats(std(0x34383e, { roughness: 0.55 }), std(0x1f2226, { roughness: 0.7 }), floorY));   // dark seats
   // instrument panel (faces back toward the seats), radio stack in its middle, glareshield on top
@@ -84,6 +104,8 @@ export function buildCabin(mesh, std0) {
 // Two front seats and a rear bench: [name, x, z, width, back height]. buildSeats shrinks a seat (lower back, then
 // narrower) until every corner is at least SEAT_MARGIN inside the body (the lining sits 2 cm inside the skin), so no
 // seat can poke through the fuselage whatever the numbers here say.
+/** The spar carry-through cover under the front seats: height above the floor, depth, center station. */
+export const CARRY = { h: 0.16, d: 0.3, z: -1.15 };
 export const SEATS = [['seat-left', -0.21, -1.05, 0.3, 0.5], ['seat-right', 0.21, -1.05, 0.3, 0.5], ['rear-bench', 0, -0.25, 0.8, 0.36]];
 export const SEAT_MARGIN = 0.025;
 const FLOOR_Y = 0.98;

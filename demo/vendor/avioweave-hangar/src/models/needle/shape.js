@@ -10,9 +10,12 @@ export const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 export const lerp = (a, b, t) => a + (b - a) * t;
 
 // ------------------------------------------------------------------ fuselage stations (z, keel y, top y, half width)
-export const Z0 = -3.9, Z1 = 3.9;     // just behind the spinner .. the tail end (the paint's u = 0 .. 1)
+export const Z0 = -3.5, Z1 = 3.9;     // just behind the spinner .. the tail end (the paint's u = 0 .. 1)
+// (0.6.1: the nose is 0.4 m shorter than before - engine, cowl and propeller moved aft - for a believable balance;
+// see balance.js)
 export const STATIONS = [
-  [-3.9, 0.98, 1.52, 0.40], [-3.5, 0.86, 1.64, 0.50], [-2.9, 0.80, 1.71, 0.56], [-2.2, 0.78, 1.74, 0.58],
+  // the nose bowl: a round lip 1 cm outside the spinner's backplate (center y 1.25), curving out into the cowl
+  [-3.5, 0.99, 1.51, 0.26], [-3.362, 0.905, 1.585, 0.405], [-3.194, 0.86, 1.64, 0.50], [-2.735, 0.80, 1.71, 0.56], [-2.2, 0.78, 1.74, 0.58],
   [-1.2, 0.78, 1.75, 0.58], [-0.2, 0.81, 1.74, 0.55], [0.8, 0.90, 1.69, 0.47], [1.8, 1.01, 1.62, 0.36],
   [2.8, 1.12, 1.55, 0.24], [3.5, 1.19, 1.49, 0.15], [3.9, 1.23, 1.45, 0.09],
 ];
@@ -31,22 +34,25 @@ export function section(z) {
   return { bot: cr(1), top: cr(2), hw: cr(3) };
 }
 export const EXP = 2.6;   // superellipse exponent of the body's cross-section (2 = ellipse, higher = boxier)
+/** The exponent at station z: round (2) at the nose bowl's lip, the body's boxier 2.6 from 0.5 m back. */
+export const expAt = (z) => 2 + (EXP - 2) * smooth((z - Z0) / 0.5);
 const spow = (x, p) => Math.sign(x) * Math.pow(Math.abs(x), p);
 /** A point on the body's skin at station z and angle theta (0 = right side, PI/2 = top), pushed out by `grow`. */
 export function bodyPoint(z, theta, grow = 0) {
-  const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2;
-  return new THREE.Vector3(spow(Math.cos(theta), 2 / EXP) * (q.hw + grow), cy + spow(Math.sin(theta), 2 / EXP) * (hh + grow), z);
+  const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2, E = expAt(z);
+  return new THREE.Vector3(spow(Math.cos(theta), 2 / E) * (q.hw + grow), cy + spow(Math.sin(theta), 2 / E) * (hh + grow), z);
 }
 /** x of the body's side surface at (z, y), on the right (+x) side. */
 export function sideX(z, y) {
   const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2;
-  const s = clamp((y - cy) / hh, -1, 1);
-  return q.hw * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s), EXP)), 1 / EXP);
+  const s = clamp((y - cy) / hh, -1, 1), E = expAt(z);
+  return q.hw * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s), E)), 1 / E);
 }
 /** y of the body's top surface at (x, z). */
 export function topY(x, z) {
   const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2;
-  return cy + hh * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / q.hw), EXP)), 1 / EXP);
+  const E = expAt(z);
+  return cy + hh * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / q.hw), E)), 1 / E);
 }
 /** Paint uv for the fuselage (see livery.js): u along the length, v keel -> top of the local section. */
 export function paintUV(g) {
@@ -76,12 +82,30 @@ export const CANOPY_TOP = CANOPY.y + CANOPY.ry;   // the hinge line of the two g
 
 // ------------------------------------------------------------------ nose
 // the spinner (round, bulbous; base at the cowl front) and the two cowl intakes beside it
-export const SPINNER = { r: 0.205, len: 0.36 };
-export const INLET = { x: 0.31, y: 1.2, w: 0.15, h: 0.1 };
+/**
+ * The spinner: backplate radius r (1 cm inside the cowl lip), length, where its base sits (z, 8 mm ahead of the lip)
+ * and its ogive profile, which starts with the nose bowl's own slope (no step at the joint) and closes to a rounded
+ * point. THRUST_Y: the propeller axis height.
+ */
+export const THRUST_Y = 1.25;
+export const SPINNER = { r: 0.25, len: 0.44, z: -3.508 };
+/** Slope of the cowl's skin at the lip in side view (radius gained per meter aft), measured on the body's top line. */
+export function lipSlope() { const e = 0.004; return (section(Z0 + e).top - section(Z0).top) / e; }
+/** Spinner radius at distance f (0 at the base .. SPINNER.len at the tip) forward of its base. */
+export function spinnerRadius(f) {
+  const L = SPINNER.len, R = SPINNER.r, m = lipSlope(), h = Math.min(0.55 * L, 0.8 * R / Math.max(1e-6, m));
+  // quadratic Bezier (forward, radius): (0, R) -> (h, R - m h) -> (L, 0); solve forward = f for the parameter
+  const a = L - 2 * h, b = 2 * h, t = Math.abs(a) < 1e-9 ? f / b : (-b + Math.sqrt(Math.max(0, b * b + 4 * a * f))) / (2 * a);
+  const u = clamp(t);
+  return Math.max(0, (1 - u) * (1 - u) * R + 2 * (1 - u) * u * (R - m * h));
+}
+/** Lathe points for the spinner (THREE.LatheGeometry about Y, base at y = 0, tip at y = -len), n + 1 of them. */
+export const spinnerProfile = (n = 14) => Array.from({ length: n + 1 }, (_, i) => { const f = SPINNER.len * (1 - Math.cos(Math.PI / 2 * i / n)) ** 0.85; return new THREE.Vector2(i === n ? 0 : spinnerRadius(f), -f); });
+export const INLET = { x: 0.3, y: 1.13, z: -3.42, w: 0.15, h: 0.1 };   // cooling inlets in the nose bowl (w round the body, h along it)
 
 // ------------------------------------------------------------------ wing and tail
 export const DIHEDRAL = Math.tan(6 * Math.PI / 180);
-export const WING = { y0: 0.92, rootChord: 1.7, tipChord: 1.1, rootLE: -1.45, tipLE: -1.0, span: 5.0, tipStart: 4.6, root: 0.3 };
+export const WING = { y0: 0.92, rootChord: 1.7, tipChord: 1.1, rootLE: -1.65, tipLE: -1.2, span: 5.0, tipStart: 4.6, root: 0.3 };
 export const wingChord = (s) => lerp(WING.rootChord, WING.tipChord, s / WING.span);
 export const wingLE = (s) => lerp(WING.rootLE, WING.tipLE, s / WING.span);
 export const wingY = (s) => WING.y0 + s * DIHEDRAL;
@@ -120,11 +144,20 @@ export function foilLoop(t, camber, from = 0, to = 1, n = 14) {
   return out;
 }
 /** Wing surface y at span s (>= 0) and chord fraction x: upper or lower. */
+/**
+ * Wing incidence (degrees, leading edge up): +1.5 at the root washing out to -1.0 at the tip (2.5 degrees of
+ * washout), each section turned about its quarter chord. The stabilizer stays at 0, so it sits 1.5 degrees below
+ * the wing root (decalage).
+ */
+export const INCIDENCE = { root: 1.5, tip: -1.0, stab: 0 };
+export const wingIncidence = (s) => INCIDENCE.root + (INCIDENCE.tip - INCIDENCE.root) * Math.min(1, Math.max(0, s / WING.span));
+/** How far a point at chord fraction x moves up (m) from the section's twist. */
+export const twistDy = (s, x, c = wingChord(s)) => -(x - 0.25) * c * Math.tan(wingIncidence(s) * Math.PI / 180);
 export function wingSurfaceY(s, x, upper) {
-  return wingY(s) + wingChord(s) * foil(x, wingT(s))[upper ? 0 : 1];
+  return wingY(s) + wingChord(s) * foil(x, wingT(s))[upper ? 0 : 1] + twistDy(s, x);
 }
 /** A point on the wing's camber line (where hinges go) at span s, chord fraction x, on `side` (-1 left, 1 right). */
-export const wingHingePoint = (side, s, x) => new THREE.Vector3(side * s, wingY(s) + wingChord(s) * camberY(x), wingLE(s) + x * wingChord(s));
+export const wingHingePoint = (side, s, x) => new THREE.Vector3(side * s, wingY(s) + wingChord(s) * camberY(x) + twistDy(s, x), wingLE(s) + x * wingChord(s));
 
 // ------------------------------------------------------------------ mesh builders
 /** An indexed tube from rings of equal length (closed around), optional end caps. Flips the winding if it came out
@@ -155,8 +188,14 @@ export function loft(rings, { capStart = false, capEnd = false, uv = null } = {}
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv(g), 2));
   g.computeVertexNormals();
+  if (uv) {
+    // a texture that differs between the faces (the wing's upper and lower picture) needs its own corners per
+    // triangle, so no triangle at the leading or trailing edge blends the two pictures (smooth normals are kept)
+    const out = uv.perFace ? g.toNonIndexed() : g;
+    out.setAttribute('uv', new THREE.Float32BufferAttribute(uv(out), 2));
+    return out;
+  }
   return g;
 }
 
@@ -167,7 +206,7 @@ export function wingRings(side, s0, s1, steps, { tipRound = false, from = 0, to 
     const s = lerp(s0, s1, i / steps);
     const k = tipRound ? Math.sqrt(Math.max(0.05, 1 - ((s - s0) / (s1 - s0)) ** 2)) : 1;
     const c = wingChord(s) * (tipRound ? lerp(1, 0.72, (s - s0) / (s1 - s0)) : 1), le = wingLE(s) + (wingChord(s) - c) * 0.35;
-    rings.push(foilLoop(wingT(s) * k, 0.02, from, to, n).map(([x, y]) => new THREE.Vector3(side * s, wingY(s) + y * c, le + x * c)));
+    rings.push(foilLoop(wingT(s) * k, 0.02, from, to, n).map(([x, y]) => new THREE.Vector3(side * s, wingY(s) + y * c + twistDy(s, x, c), le + x * c)));
   }
   return rings;
 }
@@ -231,15 +270,23 @@ export function makeHinge(parent, a, b, ref, want, name, origin = null) {
 const piece = (z, le, hinge, te, split) => (z < hinge ? split * clamp((z - le) / (hinge - le)) : split + (1 - split) * clamp((z - hinge) / (te - hinge)));
 const inset = (x) => clamp(x, 0.002, 0.998);
 /** uv callback for loft(): which = 'wing' | 'tail' | 'fin'. */
-export const surfaceUV = (which) => (g) => {
+export const surfaceUV = (which) => Object.assign((g) => {
   const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  // upper or lower picture: decided per triangle (by its middle) on non-indexed geometry, so a leading- or
+  // trailing-edge triangle never stretches across both pictures; per vertex otherwise
+  const isUpper = (x, y, z) => { const s = Math.max(0, Math.abs(x)), c = wingChord(s), cf = clamp((z - wingLE(s)) / c); return y >= wingY(s) + c * camberY(cf) + twistDy(s, cf, c); };
+  const faceUpper = !g.index && which === 'wing' ? new Uint8Array(p.count) : null;
+  if (faceUpper) for (let t = 0; t + 2 < p.count; t += 3) {
+    const up = isUpper((p.getX(t) + p.getX(t + 1) + p.getX(t + 2)) / 3, (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3, (p.getZ(t) + p.getZ(t + 1) + p.getZ(t + 2)) / 3);
+    faceUpper[t] = faceUpper[t + 1] = faceUpper[t + 2] = up ? 1 : 0;
+  }
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     let u, v, ox = 0, oy = 0.5;
     if (which === 'wing') {
       const s = Math.max(0, Math.abs(x)), c = wingChord(s), le = wingLE(s), cf = clamp((z - le) / c);
       u = s / WING.span; v = cf;
-      const upper = y >= wingY(s) + c * camberY(cf);
+      const upper = faceUpper ? faceUpper[i] === 1 : isUpper(x, y, z);
       ox = upper ? 0 : 0.5; oy = 0;
     } else if (which === 'tail') {
       const s = Math.max(0, Math.abs(x) - STAB.x0), hinge = ELEV.le(s);
@@ -255,7 +302,8 @@ export const surfaceUV = (which) => (g) => {
     uv[i * 2] = mirror ? 1 - inset(u) * 0.5 : ox + inset(u) * 0.5; uv[i * 2 + 1] = oy + inset(v) * 0.5;
   }
   return uv;
-};
+}, { perFace: which === 'wing' });
+
 
 // ------------------------------------------------------------------ inside the body
 /**
@@ -266,7 +314,8 @@ export function insideHull(x, y, z, margin = 0) {
   if (z < Z0 || z > Z1) return false;
   const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2;
   const a = q.hw - margin, b = hh - margin;
-  if (a > 0 && b > 0 && Math.pow(Math.abs(x) / a, EXP) + Math.pow(Math.abs(y - cy) / b, EXP) <= 1) return true;
+  const E = expAt(z);
+  if (a > 0 && b > 0 && Math.pow(Math.abs(x) / a, E) + Math.pow(Math.abs(y - cy) / b, E) <= 1) return true;
   const ex = x / (CABIN.hx - margin), ez = (z - CABIN.zc) / (CABIN.hz - margin);
   return y > cy && ex * ex + ez * ez < 1 && y < glassY(x, z) - margin;
 }

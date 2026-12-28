@@ -9,13 +9,13 @@ export const CANOPY_REAR = canopyEdge(Math.PI / 2).z;
 /** Where the windscreen ends and the sliding hood begins (a frame bow covers the joint). */
 export const CANOPY_SPLIT = lerp(CANOPY_FRONT, CANOPY_REAR, 0.3);
 /** How far the hood rolls back when fully open, and how much it lifts to clear the body behind the cabin. */
-export const CANOPY_SLIDE = { back: 0.62, lift: 0.04 };
+export const CANOPY_SLIDE = { back: 0.62, lift: 0.055, liftEnd: 0.15 };
 const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 /**
- * Where the hood is at travel t (0 shut .. 1 open): it lifts off its seal first (the whole lift in the first fifth
- * of the travel) and then rolls back, so its rear tip and sills never drag through the skin behind the cabin.
+ * Where the hood is at travel t (0 shut .. 1 open): it lifts straight up off its seal first (5.5 cm, in the first 15 %
+ * of the travel, before it moves back at all) and then rolls back, so its rear tip and sills never drag through the skin behind the cabin.
  */
-export const hoodOffset = (t) => ({ y: CANOPY_SLIDE.lift * ease(t / 0.2), z: CANOPY_SLIDE.back * ease(t) });
+export const hoodOffset = (t) => ({ y: CANOPY_SLIDE.lift * ease(t / CANOPY_SLIDE.liftEnd), z: CANOPY_SLIDE.back * ease((t - CANOPY_SLIDE.liftEnd) / (1 - CANOPY_SLIDE.liftEnd)) });
 
 /** Half width of the glass where it meets the skin at length station z (0 outside the canopy). */
 export function canopyHalfWidth(z) {

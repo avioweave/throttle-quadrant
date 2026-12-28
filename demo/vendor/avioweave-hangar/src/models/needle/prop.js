@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { foil, lerp, clamp } from './shape.js';
 
 // root: inside the spinner; shank: the round neck ends (just outside the spinner skin); blend: full airfoil from here
-export const PROP = { radius: 0.95, root: 0.07, shank: 0.22, blend: 0.31, tipPaint: 0.9 };
+export const PROP = { radius: 0.93, root: 0.07, shank: 0.22, blend: 0.31, tipPaint: 0.9 };
 export const BLADE_DARK = 0x23262a, BLADE_TIP = 0xffd640;
 
 /** Blade chord (m) at radius r: widest a little out from the hub, tapering, rounded over the last 8%. */
@@ -91,6 +91,33 @@ export function bladeGeometry({ stations = 14, half = 8 } = {}) {
   const isTip = new Uint8Array(g.attributes.position.count);
   { const c = g.attributes.color; for (let k = 0; k < c.count; k++) isTip[k] = Math.abs(c.getX(k) - tip.r) < 1e-6 && Math.abs(c.getY(k) - tip.g) < 1e-6 ? 1 : 0; }
   g.userData = { tipStart, rings: rings.length, perRing: N, radii: rs, isTip };
+  return g;
+}
+
+/** The propeller's heater boots: black rubber over the leading edge of the inboard blade (radius r0..r1). */
+export const PROP_BOOT = { r0: PROP.shank + 0.03, r1: PROP.shank + 0.03 + 0.3 * PROP.radius, x: 0.2, lift: 0.0025 };   // the inboard 30 % of the blade, the front 20 % of the chord on both faces
+/**
+ * One blade's heater boot (same frame as bladeGeometry): a thin shell over the front PROP_BOOT.x of the airfoil,
+ * both faces, PROP_BOOT.lift outside the blade.
+ */
+export function propBootGeometry({ stations = 6, half = 8 } = {}) {
+  const rows = [];
+  const xs = Array.from({ length: half + 1 }, (_, i) => PROP_BOOT.x * (1 - Math.cos(Math.PI * i / half)) / 2);
+  for (let k = 0; k <= stations; k++) {
+    const r = lerp(PROP_BOOT.r0, PROP_BOOT.r1, k / stations), c = bladeChord(r), t = bladeThick(r), b = bladeTwist(r), pts = [];
+    for (let i = half; i >= 0; i--) pts.push([xs[i], foil(xs[i], t, 0.04)[0]]);
+    for (let i = 1; i <= half; i++) pts.push([xs[i], foil(xs[i], t, 0.04)[1]]);
+    rows.push(pts.map(([x, y]) => {
+      const n = y >= 0 ? 1 : -1, cx = (x - 0.3) * c - PROP_BOOT.lift * (x < 0.01 ? 1 : 0), cy = y * c + n * PROP_BOOT.lift;
+      return new THREE.Vector3(cx * Math.cos(b) - cy * Math.sin(b), r, -(cx * Math.sin(b) + cy * Math.cos(b)));
+    }));
+  }
+  const pos = [], idx = [], M = rows[0].length;
+  for (const row of rows) for (const p of row) pos.push(p.x, p.y, p.z);
+  // wound so the faces look outward (0.6.1: the first version faced inward and only showed as a hairline)
+  for (let k = 0; k < rows.length - 1; k++) for (let j = 0; j < M - 1; j++) { const a = k * M + j, b = a + 1, c = a + M, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 

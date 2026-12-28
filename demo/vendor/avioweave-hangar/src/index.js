@@ -15,8 +15,13 @@ import { BOBBIN_PAINT } from './models/bobbin/paint.js';
 
 import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
 export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
-export { liverySpot, islandOf, islandUV, addLiveryUV, NOSE_END } from './models/needle/livery-uv.js';
-export const VERSION = '0.5.2';
+export { liverySpot, islandOf, islandUV, addLiveryUV, NOSE_END, surfaceKeyOf, STANDARD_SURFACES, designRemap, remapLiveryUV } from './models/needle/livery-uv.js';
+export {
+  LIVERY_TYPES, LIVERY_PALETTE_NAMES, DEFAULT_LIVERIES_BASE, LIVERY_CHANNEL, LIVERY_SELECTION_KEY, THUMB_ASSET, surfaceMatrix, composeMatrix,
+  invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
+  thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
+} from './common/livery-catalog.js';
+export const VERSION = '0.6.1';
 
 /** Needle's paint, declared for the shared paint system (src/common/paint.js). */
 export const NEEDLE_PAINT = {
@@ -32,7 +37,8 @@ export const NEEDLE_PAINT = {
   registration: true,
   // AeroWeave mask liveries (src/common/livery-design.js) as an extra option: plane.applyDesign(url) or
   // setDesign(designFromJson(json, url), await loadLiveryAtlas(design)); setDesign(null) for the patterns again.
-  livery: { format: 'aeroweave-mask-v1', surfaces: LIVERY_SURFACES, assets: Object.keys(LIVERY_ASSETS), bodyID: true },
+  // type: the AvioWeave Liveries aircraft type it wears; versions: catalog formats it reads (1 first batch, 2 Fleet).
+  livery: { format: 'aeroweave-mask', versions: [1, 2], type: 'airplane', surfaces: LIVERY_SURFACES, assets: Object.keys(LIVERY_ASSETS), bodyID: true },
 };
 
 /**
@@ -50,6 +56,7 @@ export const MODELS = {
   needle: {
     name: 'Needle',
     kind: 'airplane',
+    aircraftType: 'airplane',   // the AvioWeave Liveries type (catalog types.airplane)
     modes: MODES,
     description: 'A generic low-wing single-engine trainer with retractable tricycle landing gear.',
     paint: NEEDLE_PAINT,
@@ -58,6 +65,7 @@ export const MODELS = {
   whorl: {
     name: 'Whorl',
     kind: 'helicopter',
+    aircraftType: 'helicopter',   // the AvioWeave Liveries type (catalog types.helicopter)
     modes: MODES,
     description: 'A generic light single-engine helicopter: three-blade main rotor, tail rotor, skids, hinged and sliding doors, a steerable searchlight.',
     paint: WHORL_PAINT,
@@ -66,12 +74,22 @@ export const MODELS = {
   bobbin: {
     name: 'Bobbin',
     kind: 'paraglider',
+    aircraftType: 'paraglider',   // the AvioWeave Liveries type (catalog types.paraglider)
     modes: MODES,
     description: 'A generic paraglider: an arched ram-air canopy with open cells, cascading lines, a pilot in a pod harness and an optional paramotor with a round cage.',
     paint: BOBBIN_PAINT,
     build: buildBobbin,
   },
 };
+
+/**
+ * The aircraft type of AvioWeave Liveries each model wears (MODELS[id].paint.livery.type), or null. Whorl
+ * (helicopter) and Bobbin (paraglider) don't have livery UV islands yet: Fleet helicopter and paraglider designs
+ * need new UV work on those models (Bobbin's canopy has 48 cells, Fleet's strips 32).
+ */
+export const liveryTypeOf = (id) => MODELS[id]?.paint?.livery?.type || null;
+/** The first model that wears a livery type ('airplane' -> 'needle'), or null. */
+export const modelForLiveryType = (type) => Object.keys(MODELS).find((id) => liveryTypeOf(id) === type) || null;
 
 /** Build a model by id (see MODELS). */
 export function buildModel(id, options) {

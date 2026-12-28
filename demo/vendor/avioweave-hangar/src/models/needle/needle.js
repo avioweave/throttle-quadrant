@@ -13,7 +13,7 @@
 //   plane.update({ canopy: 1 }, dt)        // slides the canopy hood back (0 = shut)
 import * as THREE from 'three';
 import { liveryUniforms, setLiveryUniforms, loadLiveryDesign, loadLiveryAtlas, bodyIdRect } from '../../common/livery-design.js';
-import { addLiveryUV, marksPlacement } from './livery-uv.js';
+import { addLiveryUV, marksPlacement, designRemap, remapLiveryUV } from './livery-uv.js';
 import { normLivery, partColors } from './livery.js';
 import { normState, restMotion, stepMotion, flashOn, surfaceAngles, bootInflation, normMode, LIMITS, clamp } from './state.js';
 import { LOD_LEVELS, DEFAULT_LOD_DISTANCES, DETAIL, levelName, countDraw } from './lod.js';
@@ -59,7 +59,10 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   function setDesign(d = null, atlas = null) {
     if (d && !atlas) throw new Error('setDesign needs the mask atlas: await loadLiveryAtlas(design) first, or use applyDesign');
     if (d) {
+      if (d.type && d.type !== 'airplane') throw new Error(`Needle wears airplane liveries, not ${d.type}`);
+      const remap = designRemap(d);   // null for the standard layout (every design so far)
       if (!uvReady) { for (const k of built) addLiveryUV(L[k].group); uvReady = true; }
+      for (const k of built) remapLiveryUV(L[k].group, remap);
       if (!design) beforeDesign = livery.colors;
       design = d; designAtlas = atlas;
       setLiveryUniforms(liveryU, d, atlas);
@@ -71,13 +74,21 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
       setLivery({ ...livery, colors: beforeDesign });
       for (const k of built) L[k].placeMarks(null);
     }
-    view.design = design ? { id: design.id, name: design.name } : null;
+    view.design = design ? { id: design.id, name: design.name, version: design.version || 1, palette: design.palette || 'default', colors: { ...design.colors } } : null;
     return design;
   }
   /** Load a livery.json URL (or take a design) and its masks, then show it. Resolves to the design. */
-  async function applyDesign(src) {
-    const d = typeof src === 'string' ? await loadLiveryDesign(src) : src;
+  async function applyDesign(src, options = {}) {
+    const d = typeof src === 'string' ? await loadLiveryDesign(src, { type: 'airplane', ...options }) : src;
     return setDesign(d, await loadLiveryAtlas(d));
+  }
+  /** Same masks, other colors (a palette switch): no reload. */
+  function setDesignColors(colors, palette) {
+    if (!design) return null;
+    const num = (c) => (typeof c === 'number' ? c : parseInt(String(c).replace('#', ''), 16));
+    const next = { ...design.colors };
+    for (const k of ['primary', 'accent', 'base']) if (colors?.[k] != null && Number.isFinite(num(colors[k]))) next[k] = num(colors[k]);
+    return setDesign({ ...design, colors: next, palette: palette || design.palette }, designAtlas);
   }
 
   // ---- level of detail
@@ -131,7 +142,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
     const boots = n.deIce ? bootInflation(time - deIceSince) : 0;
     const angles = surfaceAngles(motion, visualMode), realAngles = surfaceAngles(motion, 'sim');
     const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, motion, angles, lit, time, mode: visualMode, boots,
-      cabin: { panel: Lt.panel, avionics: n.avionics, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce };
+      cabin: { panel: Lt.panel, avionics: n.avionics, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat };
     for (const k of built) L[k].pose(p);
     // what is shown, for apps and tests
     Object.assign(view, {
@@ -162,9 +173,9 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
   setJacks(jacks);
   update({ instant: true }, 0);
   const api = {
-    model: 'needle', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY,
-    update, setLivery, view, setLevel, lodStats, setJacks, setMode, setDesign, applyDesign,
-    get design() { return design; }, liveryUniforms: liveryU,
+    model: 'needle', wearsLiveries: true, liveryType: 'airplane', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY,
+    update, setLivery, view, setLevel, lodStats, setJacks, setMode, setDesign, applyDesign, setDesignColors,
+    get design() { return design; }, get designAtlas() { return designAtlas; }, liveryUniforms: liveryU,
     get mode() { return visualMode; },
     get level() { return currentLevel(); }, get levelChoice() { return chosen; },
     get livery() { return livery; },

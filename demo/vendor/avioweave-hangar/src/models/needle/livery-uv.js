@@ -8,10 +8,11 @@
 // Each triangle is given to one island (by its middle) and gets its own corners (the geometry is made non-indexed),
 // so a seam - nose to body, stabilizer to fin, the wingtip cap's top to bottom - never blends two islands.
 import * as THREE from 'three';
-import { Z0, Z1, section, clamp, WING, wingChord, wingLE, STAB, ELEV, FIN, RUDDER } from './shape.js';
-import { atlasUV } from '../../common/livery-design.js';
+import { Z0, Z1, section, clamp, WING, wingChord, wingLE, wingY, STAB, ELEV, FIN, RUDDER } from './shape.js';
+import { atlasUV, LIVERY_SURFACES, LIVERY_ASSETS } from '../../common/livery-design.js';
+import { surfaceMatrix, invertMatrix, composeMatrix, applyMatrix, isIdentity } from '../../common/livery-catalog.js';
 
-export const NOSE_END = -2.9;                       // the cowling's aft edge (the nose and body islands meet here)
+export const NOSE_END = -2.735;                       // the cowling's aft edge (the nose and body islands meet here)
 const WING_ROOT_X = section(-1.0).hw;                 // the fuselage side at the wing: the wing island's root
 const STAB_ROOT_X = section(3.15).hw;
 
@@ -42,6 +43,44 @@ export function islandUV(island, x, y, z) {
     }
   }
 }
+/**
+ * The livery surface a triangle belongs to (pilot's left = -X): 'wing.left.top', 'fin.right', ... Wing and
+ * stabilizer triangles above their chord plane are 'top'.
+ */
+export function surfaceKeyOf(island, x, y) {
+  const side = x < 0 ? 'left' : 'right';
+  if (island === 'wing') return `wing.${side}.${y >= wingY(Math.abs(x)) ? 'top' : 'bottom'}`;
+  if (island === 'stab') return `horizontalStabilizer.${side}.${y >= STAB.y ? 'top' : 'bottom'}`;
+  return `${island}.${side}`;
+}
+/**
+ * The transforms islandUV() is built for (the AeroWeave airplane spec: left tops, right bottoms and right sides
+ * flip in U). islandUV gives SOURCE coordinates under these; a design whose surfaces say otherwise is remapped.
+ */
+export const STANDARD_SURFACES = Object.fromEntries(LIVERY_SURFACES.map((k) => {
+  const [part, side, face] = k.split('.');
+  const flipU = face ? (side === 'left') === (face === 'top') : side === 'right';
+  return [k, { asset: part === 'horizontalStabilizer' ? 'wing' : part, flipU, flipV: false, rotationDegrees: 0 }];
+}));
+/**
+ * For a design: null when every airplane surface matches STANDARD_SURFACES (all 90 Fleet designs and the first
+ * batch), else { [surfaceKey]: { m, asset } } with m = design matrix after the inverse standard matrix (Needle's
+ * source -> display -> the design's source).
+ */
+export function designRemap(design) {
+  let plain = true;
+  const out = {};
+  for (const k of LIVERY_SURFACES) {
+    const s = design?.surfaces?.[k], std = STANDARD_SURFACES[k];
+    const asset = s?.asset || std.asset;
+    if (!LIVERY_ASSETS[asset]) throw new Error(`livery ${design?.id}: surface ${k} uses asset ${asset}, Needle has wing, body, nose and fin`);
+    const m = s ? composeMatrix(s.matrix || surfaceMatrix(s), invertMatrix(surfaceMatrix(std))) : [[1, 0, 0], [0, 1, 0]];
+    if (!isIdentity(m) || asset !== std.asset) plain = false;
+    out[k] = { m, asset };
+  }
+  return plain ? null : out;
+}
+
 /** The source spot for a point (both steps above): { island, asset, u, v }. */
 export function liverySpot(kind, x, y, z) {
   const island = islandOf(kind, x, y, z), [asset, u, v] = islandUV(island, x, y, z);
@@ -67,12 +106,40 @@ export function addLiveryUV(root) {
     seen.add(g);
     rel.multiplyMatrices(inv, m.matrixWorld);
     const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    // kept per vertex so a design with other transforms can be remapped later: source (u, v), asset, surface
+    const src = new Float32Array(p.count * 2), assetOf = new Uint8Array(p.count), keyOf = new Uint8Array(p.count);
     for (let i = 0; i + 2 < p.count; i += 3) {
       a.fromBufferAttribute(p, i).applyMatrix4(rel); b.fromBufferAttribute(p, i + 1).applyMatrix4(rel); c.fromBufferAttribute(p, i + 2).applyMatrix4(rel);
-      const island = islandOf(kind, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3);
-      [a, b, c].forEach((v, k) => { const [asset, u, w] = islandUV(island, v.x, v.y, v.z), t = atlasUV(asset, u, w); uv[(i + k) * 2] = t[0]; uv[(i + k) * 2 + 1] = t[1]; });
+      const mx = (a.x + b.x + c.x) / 3, my = (a.y + b.y + c.y) / 3, mz = (a.z + b.z + c.z) / 3;
+      const island = islandOf(kind, mx, my, mz), key = LIVERY_SURFACES.indexOf(surfaceKeyOf(island, mx, my));
+      [a, b, c].forEach((v, k) => {
+        const [asset, u, w] = islandUV(island, v.x, v.y, v.z), t = atlasUV(asset, u, w), j = i + k;
+        uv[j * 2] = t[0]; uv[j * 2 + 1] = t[1]; src[j * 2] = u; src[j * 2 + 1] = w; assetOf[j] = ASSET_IDS.indexOf(asset); keyOf[j] = key;
+      });
     }
     g.setAttribute('liveryUv', new THREE.BufferAttribute(uv, 2));
+    g.userData.liverySrc = { src, assetOf, keyOf, remapped: false };
+  });
+}
+const ASSET_IDS = Object.keys(LIVERY_ASSETS);
+
+/**
+ * Point every livery mesh under root at a design's transforms (designRemap(design); null = the standard layout).
+ * Cheap when nothing changes: meshes already in the standard layout are left alone.
+ */
+export function remapLiveryUV(root, remap) {
+  root.traverse((m) => {
+    const g = m.isMesh && m.geometry, info = g?.userData?.liverySrc;
+    if (!info || (!remap && !info.remapped)) return;
+    const uv = g.attributes.liveryUv, { src, assetOf, keyOf } = info;
+    for (let j = 0; j < keyOf.length; j++) {
+      let asset = ASSET_IDS[assetOf[j]], u = src[j * 2], v = src[j * 2 + 1];
+      const r = remap && remap[LIVERY_SURFACES[keyOf[j]]];
+      if (r) { [u, v] = applyMatrix(r.m, u, v); asset = r.asset; }
+      const t = atlasUV(asset, u, v); uv.array[j * 2] = t[0]; uv.array[j * 2 + 1] = t[1];
+    }
+    uv.needsUpdate = true;
+    info.remapped = !!remap;
   });
 }
 

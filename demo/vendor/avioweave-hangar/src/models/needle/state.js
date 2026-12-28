@@ -10,7 +10,8 @@
 //     avionics: true = the radios' red displays glow in the cabin
 //     pitotHeat: true / false (a real heated pitot tube shows nothing; only demo mode draws a glow)
 //     deIce:    true = the rubber boots on the wing and tail leading edges inflate and deflate in a cycle
-//     propHeat: true = the propeller's electric de-ice heaters are on (nothing to see, state only)
+//     propHeat: true = the propeller's electric heater boots are on (demo mode: the blades' boots glow blue, and a
+//               blue ring on the blur disc; sim mode: plain black boots, like a real airplane)
 //     cowlOpen: 0 closed .. 1 open (a boolean works too)
 //     cabinBright: scales the cabin lights (e.g. 2 in daylight), default 1
 //     controls: { aileron, elevator, rudder }   -1 .. 1: aileron + = roll right, elevator + = nose up (stick back),

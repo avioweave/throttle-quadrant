@@ -7,6 +7,12 @@
 // Each builder returns { cover, lamp, base, reflector } geometries (any may be null) around the origin; detailed.js
 // makes meshes of them, low.js bakes them into its vertex-colored mesh. Units are meters; forward is -Z.
 import * as THREE from 'three';
+import { foil, FIN } from './shape.js';
+
+/** Where the beacon sits (chord fraction of the fin tip) and its size: the housing is never wider than the fin there. */
+export const BEACON_X = 0.42;
+export const finThickness = (x, s = FIN.span) => 2 * FIN.chord(s) * foil(x, FIN.t, 0)[0];
+export const BEACON = { width: 0.92 * finThickness(BEACON_X), baseL: 0.14, baseH: 0.012, lensW: 0.036, lensL: 0.05, lensH: 0.026 };
 
 /** seg = roundness (segments around); side = -1 left, 1 right (nav lights face outboard). */
 export function fixture(kind, { seg = 12, side = 1, coarse = false } = {}) {
@@ -38,11 +44,14 @@ export function fixture(kind, { seg = 12, side = 1, coarse = false } = {}) {
       out.lamp = new THREE.SphereGeometry(0.008, 4, 3); out.lamp.translate(0, 0, 0.014);
       break;
     }
-    case 'beacon': {
-      out.base = new THREE.CylinderGeometry(0.062, 0.066, 0.014, S); out.base.translate(0, 0.007, 0);
-      // the low red dome is the lamp itself: it glows when lit
-      const d = new THREE.SphereGeometry(0.052, S, coarse ? 1 : Math.max(3, S / 3 | 0), 0, Math.PI * 2, 0, Math.PI / 2); d.scale(1, 0.62, 1); d.translate(0, 0.014, 0);
-      out.lamp = d; out.lampAt.set(0, 0.03, 0);
+    case 'beacon': {   // see BEACON
+      // a streamlined housing on the fin cap, no wider than the fin there (BEACON.width), 14 cm long, 1.2 cm tall,
+      // faired at both ends; on it a small red teardrop lens 5 cm long and 3.6 cm wide (the lamp: it glows when lit)
+      const b = new THREE.SphereGeometry(1, S, coarse ? 2 : Math.max(4, S / 2 | 0), 0, Math.PI * 2, 0, Math.PI / 2);
+      b.scale(BEACON.width / 2, BEACON.baseH, BEACON.baseL / 2); out.base = b;
+      const d = new THREE.SphereGeometry(1, S, coarse ? 1 : Math.max(3, S / 3 | 0), 0, Math.PI * 2, 0, Math.PI / 2);
+      d.scale(BEACON.lensW / 2, BEACON.lensH, BEACON.lensL / 2); d.translate(0, BEACON.baseH * 0.7, 0);
+      out.lamp = d; out.lampAt.set(0, BEACON.baseH * 0.7 + 0.008, 0);
       break;
     }
     default: {   // landing, taxi: recessed in the leading edge behind a clear, swept cover

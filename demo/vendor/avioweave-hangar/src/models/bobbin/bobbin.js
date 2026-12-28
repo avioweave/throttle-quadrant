@@ -9,6 +9,7 @@
 //   glider.setMode('sim' | 'demo');     // realistic only (default), or with teaching highlights
 //   glider.setParamotor(true | false);  glider.setLevel(...);  glider.lodStats();  glider.paintParts()
 import * as THREE from 'three';
+import { noLiveryApi } from '../../common/livery-catalog.js';
 import { normModelLivery, hexCss } from '../../common/paint.js';
 import { makeLod, paintParts } from '../../common/lod-model.js';
 import { BOBBIN_PAINT, CELLS, canopyPaintAt } from './paint.js';
@@ -95,6 +96,7 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
   lodm.setLevel(level);
   update({ instant: true }, 0);
   return {
+    ...noLiveryApi('Bobbin', 'paraglider'),   // Fleet paraglider designs need UV islands on Bobbin first
     model: 'bobbin', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY, floorY: 0,
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setParamotor, setJacks() {},
     paint: BOBBIN_PAINT,

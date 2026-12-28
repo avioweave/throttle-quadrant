@@ -10,6 +10,7 @@
 //   heli.setLevel('high' | 'medium' | 'low' | 'auto');   heli.lodStats();   heli.paintParts()
 //   heli.setLivery({ registration, pattern, second, colors });
 import * as THREE from 'three';
+import { noLiveryApi } from '../../common/livery-catalog.js';
 import { normModelLivery, drawSidePaint, marksColor, hexCss } from '../../common/paint.js';
 import { makeLod, paintParts } from '../../common/lod-model.js';
 import { marksTexture } from '../needle/textures.js';
@@ -123,6 +124,7 @@ export function buildWhorl({ registration, pattern, second, wingPattern, colors,
   lodm.setLevel(level);
   update({ instant: true }, 0);
   return {
+    ...noLiveryApi('Whorl', 'helicopter'),   // Fleet helicopter designs need UV islands on Whorl first
     model: 'whorl', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY, floorY: main.groundY,
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setJacks() {},
     paint: WHORL_PAINT,

@@ -16,6 +16,7 @@
 // that repeat each rectangle's edge pixels so filtering and mipmaps never bleed one asset into the next.
 // Pure parts (layout, parsing, paint math) run in node; loadLiveryAtlas and the shader need a page.
 import * as THREE from 'three';
+import { surfaceMatrix, applyMatrix, designFromRecord, recordVersion } from './livery-catalog.js';
 
 export const LIVERY_ASSETS = { wing: [2048, 768], body: [2048, 512], nose: [768, 512], fin: [1024, 1024] };
 export const LIVERY_SURFACES = [
@@ -39,11 +40,14 @@ export function atlasUV(asset, u, v) {
   const r = ATLAS[asset], cu = Math.min(1, Math.max(0, u)), cv = Math.min(1, Math.max(0, v));
   return [(r.x + cu * r.w) / ATLAS.W, (r.y + cv * r.h) / ATLAS.H];
 }
-/** The display -> source transform of one surface (livery.json): flips only, rotations are always zero. */
+/**
+ * The display -> source transform of one surface: the clockwise rotation is undone after the flips (Fleet rule;
+ * livery-catalog.js surfaceMatrix). The first batch only ever flips; Fleet rotates the blimp's horizontal fins.
+ */
 export function sourceUV(design, key, u, v) {
   const s = design.surfaces?.[key];
   if (!s) throw new RangeError('Unknown surface: ' + key);
-  return [s.flipU ? 1 - u : u, s.flipV ? 1 - v : v];
+  return applyMatrix(s.matrix || surfaceMatrix(s), u, v);
 }
 
 const hexNum = (c) => (typeof c === 'number' ? c : parseInt(String(c).replace('#', ''), 16));
@@ -51,7 +55,9 @@ const hexNum = (c) => (typeof c === 'number' ? c : parseInt(String(c).replace('#
  * Read a livery.json (an object, plus the URL it came from) into the design Needle and friends take:
  * { id, name, colors: { primary, accent, base } (numbers), maskUrls: { wing, body, nose, fin }, textureUrls, bodyID, surfaces }.
  */
-export function designFromJson(json, baseUrl = '') {
+export function designFromJson(json, baseUrl = '', options = {}) {
+  // Fleet (version 2) records: per-type surfaces, palettes and folders (livery-catalog.js)
+  if (recordVersion(json) >= 2) return designFromRecord(json, baseUrl || globalThis.location?.href, options);
   const url = (f) => (baseUrl ? new URL(f, baseUrl).href : f);
   const maskUrls = {}, textureUrls = {};
   for (const a of Object.keys(LIVERY_ASSETS)) {
@@ -60,12 +66,14 @@ export function designFromJson(json, baseUrl = '') {
     maskUrls[a] = url(asset.mask); textureUrls[a] = url(asset.texture);
   }
   const colors = {}; for (const k of ['primary', 'accent', 'base']) colors[k] = hexNum(json.colors[k]);
-  return { id: json.id, name: json.name, colors, maskUrls, textureUrls, bodyID: json.bodyID, surfaces: json.surfaces };
+  const surfaces = {};
+  for (const [k, s] of Object.entries(json.surfaces || {})) surfaces[k] = { ...s, matrix: surfaceMatrix(s) };
+  return { id: json.id, name: json.name, version: 1, type: 'airplane', palette: 'default', colors, maskUrls, textureUrls, wrap: {}, bodyID: json.bodyID, surfaces };
 }
 /** Fetch a livery.json and read it (a page or node 18+ with a URL fetch can load). */
-export async function loadLiveryDesign(url) {
+export async function loadLiveryDesign(url, options = {}) {
   const json = await (await fetch(url)).json();
-  return designFromJson(json, new URL(url, globalThis.location?.href).href);
+  return designFromJson(json, new URL(url, globalThis.location?.href).href, options);
 }
 /** The body ID rectangle in SOURCE body coordinates [u0, v0, u1, v1] (the same on both sides). */
 export function bodyIdRect(design, side = 'left') {
@@ -87,12 +95,16 @@ export function liveryPaint([r, g, b], colors) {
 
 // ------------------------------------------------------------------ page only
 async function rawImage(url) {
-  const blob = await (await fetch(url)).blob();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url.split('/').slice(-2).join('/')}: HTTP ${res.status}`);
+  const blob = await res.blob();
   // masks are data: no color conversion, no premultiplying
   return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
 /** Build the mask atlas texture for a design. scale 0.5 makes a 1040 x 1192 texture (full size is 2080 x 2384). */
 export async function loadLiveryAtlas(design, { scale = 0.5 } = {}) {
+  const missing = Object.keys(LIVERY_ASSETS).filter((a) => !design.maskUrls?.[a]);
+  if (missing.length) throw new Error(`livery ${design.id}: no ${missing.join(', ')} mask (is it an airplane design?)`);
   const imgs = await Promise.all(Object.keys(LIVERY_ASSETS).map(async (a) => [a, await rawImage(design.maskUrls[a])]));
   const W = Math.round(ATLAS.W * scale), H = Math.round(ATLAS.H * scale);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -102,11 +114,18 @@ export async function loadLiveryAtlas(design, { scale = 0.5 } = {}) {
   const S = (x) => x * scale;
   for (const [a, img] of imgs) {
     const r = ATLAS[a];
-    // gutters: stretch the rectangle's edge rows and columns outward, then the rectangle itself
+    // gutters: stretch the rectangle's edge rows and columns outward, then the rectangle itself. An asset that
+    // repeats in U (Fleet wrapU 'repeat') takes its side gutters from the opposite edge instead.
     g.drawImage(img, 0, 0, img.width, 1, S(r.x), S(r.y - G), S(r.w), S(G));
     g.drawImage(img, 0, img.height - 1, img.width, 1, S(r.x), S(r.y + r.h), S(r.w), S(G));
-    g.drawImage(img, 0, 0, 1, img.height, S(r.x - G), S(r.y), S(G), S(r.h));
-    g.drawImage(img, img.width - 1, 0, 1, img.height, S(r.x + r.w), S(r.y), S(G), S(r.h));
+    if (design.wrap?.[a] === 'repeat') {
+      const gw = Math.max(1, Math.round(img.width * G / r.w));
+      g.drawImage(img, img.width - gw, 0, gw, img.height, S(r.x - G), S(r.y), S(G), S(r.h));
+      g.drawImage(img, 0, 0, gw, img.height, S(r.x + r.w), S(r.y), S(G), S(r.h));
+    } else {
+      g.drawImage(img, 0, 0, 1, img.height, S(r.x - G), S(r.y), S(G), S(r.h));
+      g.drawImage(img, img.width - 1, 0, 1, img.height, S(r.x + r.w), S(r.y), S(G), S(r.h));
+    }
     for (const [sx, sy, dx, dy] of [[0, 0, -G, -G], [img.width - 1, 0, r.w, -G], [0, img.height - 1, -G, r.h], [img.width - 1, img.height - 1, r.w, r.h]]) g.drawImage(img, sx, sy, 1, 1, S(r.x + dx), S(r.y + dy), S(G), S(G));
     g.drawImage(img, S(r.x), S(r.y), S(r.w), S(r.h));
     img.close?.();
