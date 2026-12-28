@@ -33,12 +33,19 @@ import { Z0, Z1, WING } from './shape.js';
 
 const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 
+/** The dot stage's outline (0.6.7): forward body, tail cone, wing slab, tailplane and fin; 60 triangles. */
+const needleSilhouette = () => [
+  { size: [1.05, 1.1, 4.0], at: [0, 1.15, -1.5] }, { size: [0.6, 0.75, 3.4], at: [0, 1.25, 2.2] },
+  { size: [WING.span * 2, 0.16, 1.45], at: [0, WING.y0 + 0.05, -0.75] },
+  { size: [3.3, 0.09, 0.45], at: [0, 1.31, 3.2] }, { size: [0.1, 1.3, 0.65], at: [0, 2.07, 3.3] },
+];
+
 export function buildNeedle({ registration, pattern, wingPattern, colors, fairing, spinner, paint, mode = 'sim', level = 'auto', levels = LOD_LEVELS, lodDistances = {}, trimTabColor = null, jacks = true, surfaceDetail = true, finish } = {}) {
   const liveryU = liveryUniforms();   // shared by every level's skin and surfaces (mask liveries)
   const detailShared = sharedDetail();   // surface detail on / off and the finish per slot (surface-detail.js)
   // the levels, plus far and dot on the low level, switched by screen size (src/common/lod-model.js, 0.6.6)
   const lodm = makeLod('needle', (name) => (name === 'low' ? buildLow({ trimTabColor, liveryU, detailShared }) : buildDetailed(DETAIL[name], { trimTabColor, liveryU, detailShared })),
-    { levels, distances: lodDistances, liveryU, far: { cell: 0.3 } });
+    { levels, distances: lodDistances, liveryU, far: { cell: 0.3, silhouette: needleSilhouette } });
   const { lod, L, built } = lodm;
   const main = L[built[0]];   // anchors and lamps come from the most detailed level that was built
 
@@ -159,7 +166,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, fairin
     if (!n.deIce) deIceSince = -1;
     const boots = n.deIce ? bootInflation(time - deIceSince) : 0;
     const angles = surfaceAngles(motion, visualMode), realAngles = surfaceAngles(motion, 'sim');
-    const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, motion, angles, lit, time, mode: visualMode, boots,
+    const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, rpm: n.rpm, motion, angles, lit, time, mode: visualMode, boots,
       cabin: { panel: Lt.panel, avionics: n.avionics, bus1: n.avionicsBus1, bus2: n.avionicsBus2, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat };
     for (const k of built) L[k].pose(p);
     // what is shown, for apps and tests

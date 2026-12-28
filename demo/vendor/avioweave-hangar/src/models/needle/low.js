@@ -10,7 +10,7 @@ import {
   wingHingePoint, GAP, FLAP, AILERON, STAB, ELEV, TAB, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft,
   surfacePatch, makeHinge, surfaceUV, SPINNER, THRUST_Y, spinnerProfile,
 } from './shape.js';
-import { propDiscTexture, glowSprite } from './textures.js';
+import { discOpacity, propDiscTexture, glowSprite } from './textures.js';
 import { bladeGeometry, tintBladeTips, propBootGeometry, PROP_BOOT } from './prop.js';
 import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
@@ -204,7 +204,7 @@ export function buildLow({ trimTabColor = null, liveryU = null, detailShared = s
     nosePivot.rotation.x = -(1 - p.legs.nose) * Math.PI / 2;
     blades.rotation.z = -p.bladeAngle;
     blades.visible = p.blur < 0.95;
-    disc.visible = p.blur > 0.01; discMat.opacity = 0.9 * p.blur;
+    disc.visible = p.blur > 0.01; discMat.opacity = discOpacity(p.blur, p.rpm);
     const heat = p.mode === 'demo' && p.propHeat;   // prop heat: same look as the other levels
     propBoot.color.setHex(heat ? 0x4fc3ff : 0x141518); propBoot.emissive.setHex(heat ? 0x1a8fd6 : 0x000000);
     const ice = p.mode === 'demo' && p.deIce;   // de-ice boots: the same blue as the other levels in Show systems

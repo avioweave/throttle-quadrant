@@ -45,6 +45,7 @@ export function drawCanopy(g, { pattern, second, colors }) {
   for (let i = 0; i <= CELLS; i++) g.fillRect(Math.round(i * cw) - 2, TEX_H / 2, 4, mouthEnd - TEX_H / 2);
 }
 
+// (Bobbin's dot stays the two-tone blob: a box outline of the arc wing measured further from the low level's look)
 export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
   const lodm = makeLod('bobbin', (lv) => buildBobbinLevel(BOBBIN_DETAIL[lv]), { levels, distances: { ...BOBBIN_LOD_DISTANCES, ...lodDistances } });
   const { lod, L, built } = lodm;

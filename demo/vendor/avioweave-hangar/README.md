@@ -309,10 +309,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.6
+npm install three github:lewismoten/avioweave-hangar#v0.6.7
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.6"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.7"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -476,14 +476,13 @@ on screen.
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 26,810 | 163 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
-| `medium` | 7,500 | 99 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
+| `high` | 28,850 | 165 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
+| `medium` | 7,924 | 100 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
 | `low` | 1,294 | 19 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture (the same upper and lower pictures, never stretched across the leading or trailing edge), the black boot bands (matte rubber, their own mesh) and prop boots, the rest has colors baked in; the canopy is opaque tinted glass shaded to match the detailed levels' glass over the cabin. Still moves its gear, propeller, flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps or pitot tube; the wheel fairings (0.6.2) are 18-facet shells in the fairing color. |
-
 | `far` | 876 | 19 | (0.6.6) The low level with its vertices clustered on a 30 cm grid (about a pixel at 200 m). Same meshes, same materials, same paint and design, lights and animation; thin parts (blades, struts, skids) keep their width; parts under 30 cm drop out. |
-| `dot` | 20 | 1 | (0.6.6) One lit blob the model's size, two-toned like the model (each vertex takes the mean color of the surfaces facing its way, read from the paint picture or design), plus the lit lights as glows of at least 6 pixels. |
+| `dot` | 60 | 1 | (0.6.6; outline 0.6.7) A crude outline of the model in a few boxes (Needle: body, tail cone, wing, tailplane and fin, so it reads as the T of an airplane; Whorl: cabin, boom and the three main blades; Bobbin keeps the 20-triangle blob, which matches the paraglider's look better), two-toned like the model (each vertex takes the mean color of the surfaces facing its way, read from the paint picture or design), plus the lit lights as glows of at least 6 pixels. |
 
-Whorl: high 24,282 / 94, medium 6,324 / 63, low 1,222 / 36, far 800 / 29, dot 20 / 1. Bobbin: high 23,828 / 76,
+Whorl: high 24,378 / 94, medium 6,404 / 63, low 1,478 / 36, far 1,006 / 29, dot 60 / 1. Bobbin: high 23,828 / 76,
 medium 7,386 / 34, low 1,540 / 29, far 1,274 / 22, dot 20 / 1 (lines hidden).
 
 **Switching (0.6.6).** The stage follows the model's size on screen, not raw distance: the distances (`medium` 25,
@@ -503,7 +502,18 @@ the same camera for every scheme, wing pattern and two Fleet liveries and compar
 0.6.2 was the Whorl review release plus Needle's nose, gear and tail-number paint; 0.6.3 adds the surface-detail
 layer (below) and fixes Bobbin's cage and speed bar; 0.6.4 splits the avionics into two buses; 0.6.5 makes the split
 plain to see (panel layout, autopilot strip, demo keys, Cabin view); 0.6.6 adds the far and dot stages and
-screen-size switching. Instanced far pools for crowds are still to come.
+screen-size switching; 0.6.7 is a Needle polish release from Lewis's review (below). Instanced far pools for crowds
+are still to come.
+
+**0.6.7 polish.** Needle: the painted spinner wears the body paint's roughness and metalness and no longer glows (it
+read brighter than the cowl); the canopy sits in a matte black rubber seal, wider at the back where the hood meets the
+body; the nav lights light the skin round them (one short-range point light each at high and medium, `NAV_GLOW`);
+trim moves only the elevator and its tab (the tab moves opposite the elevator: that is how a trim tab works); at speed
+the blades fade out and the blur disc thins as the rpm climbs, so the painted tips show only as a faint ring; the dot
+stage is an outline. Whorl: the low level's door windows follow the door's curve (a flat window let the skin show
+through as a white line) and the blades keep their dark color at low and far (low had no rings at the tip band, so the
+band's color ran down the whole blade). The demo's side column now runs model, paint (with the tail number), view and
+camera, then the systems, with the level-of-detail table last.
 
 ### Surface detail (0.6.3)
 

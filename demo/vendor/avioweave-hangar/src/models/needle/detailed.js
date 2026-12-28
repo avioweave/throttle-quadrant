@@ -10,7 +10,7 @@ import {
 } from './shape.js';
 import { bladeGeometry, tintBladeTips, propBootGeometry, PROP_BOOT } from './prop.js';
 import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry, glassPoint, bowPoints, railPoints } from './canopy.js';
-import { shimmerTexture, propDiscTexture, beamTexture, glowSprite, dimColor } from './textures.js';
+import { shimmerTexture, discOpacity, propDiscTexture, beamTexture, glowSprite, dimColor } from './textures.js';
 import { buildCabin, buildCabinShadow } from './cabin.js';
 import { fixture, BEACON_X } from './lights.js';
 import { MAIN_S, MAIN_LEG, MAIN_X, MAIN_WELL, NOSE_WELL, NOSE_Z, mainWellSpan, NOSE_FAIRING, MAIN_FAIRING } from './wells.js';
@@ -21,7 +21,6 @@ import { NOSE_END } from './livery-uv.js';
 import { detailMaps, detailUniforms, sharedDetail, addDetailShader, ensureDetailUv, slotTexture, surfaceDetailSwitch } from './surface-detail.js';
 import { mergeStill, mergeGeometries } from './lod.js';
 import { LIMITS } from './state.js';
-import { luminance } from './livery.js';
 
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
@@ -60,6 +59,9 @@ function noseWellGeometry() {
   return out;
 }
 
+/** The nav lights' glow on the nearby skin (point-light intensity, candela-like units, three.js physical lights). */
+export const NAV_GLOW = 0.9;
+
 export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailShared = sharedDetail() } = {}) {
   const group = new THREE.Group();
   group.name = 'needle-' + D.name;
@@ -76,6 +78,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     skin: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05 }),
     base: std(0xffffff), baseDS: std(0xffffff, { side: THREE.DoubleSide }), primary: std(0xffffff), fin: std(0xffffff),
     spinner: std(0xcccccc, { metalness: 0.6, roughness: 0.3, emissive: 0x000000 }),
+    seal: std(0x0b0c0e, { roughness: 0.9, metalness: 0 }),   // canopy rubber (0.6.7)
     // struts and hubs: light and only a little metallic (with no environment map, shiny metal looks black)
     metal: std(0xc9ced5, { metalness: 0.3, roughness: 0.38 }), dark: std(0x2a2e33, { roughness: 0.8 }),
     tire: std(0x474c53, { roughness: 0.85 }), rim: std(0xe9edf1, { roughness: 0.4, metalness: 0.15 }),
@@ -183,6 +186,12 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
   {
     const pts = Array.from({ length: 64 }, (_, i) => edgeAt((i / 64) * Math.PI * 2, 0.006));
     mesh(frameTube(pts, 0.016, true, D.frameSeg[0]), M.dark, group, 'canopy-frame');
+    // the rubber seal the glass sits in (0.6.7): a matte black lip all round the opening, raised 1 cm and wider at the
+    // back, where the hood's tail meets the body (without it the glass looked sunk into the skin)
+    const sealPts = Array.from({ length: 96 }, (_, i) => edgeAt((i / 96) * Math.PI * 2, 0.012));
+    mesh(frameTube(sealPts, 0.019, true, D.frameSeg[0]), M.seal, group, 'canopy-seal');
+    const rear = Array.from({ length: 25 }, (_, i) => edgeAt(Math.PI / 2 + (i / 24 - 0.5) * Math.PI * 0.7, 0.016));
+    mesh(frameTube(rear, 0.026, false, D.frameSeg[0] / 3), M.seal, group, 'canopy-seal-rear');
     const [nu, nv] = D.canopy;
     const wind = mesh(glassGeometry(CANOPY_FRONT, CANOPY_SPLIT, Math.max(3, nu / 3 | 0), nv * 2), M.glass, group, 'windscreen'); wind.renderOrder = 4;
     mesh(frameTube(bowPoints(CANOPY_SPLIT - 0.012), 0.014), M.dark, group, 'windscreen-bow');
@@ -542,6 +551,13 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     const light = new THREE.PointLight(0xffffff, 0, 3.2, 2); light.position.copy(LAMP[name].position); light.position.y += 0.05; group.add(light);
     return { name, light };
   }) : [];
+  // the nav lights' glow on the skin around them (0.6.7): one small point light per lamp at high and medium, set a
+  // little inboard of the lens so it washes the wingtip, tail cone and rudder; no shadows; short range (1.3 m). Always
+  // present (dark when off) so switching never recompiles the materials.
+  const navGlow = [['navLeft', new THREE.Vector3(0.18, 0.06, 0.05), group], ['navRight', new THREE.Vector3(-0.18, 0.06, 0.05), group], ['tail', new THREE.Vector3(0, 0.02, -0.12), rudder.group]].map(([name, off, parent]) => {
+    const light = new THREE.PointLight(LAMP[name].color, 0, 1.3, 2); light.name = `${name}-skin-glow`; light.position.copy(LAMP[name].position).add(off); parent.add(light);
+    return { name, light };
+  });
   LAMP.landing.cone = cone(LAMP.landing.position, 5.5, 0.42, 0.06, 0xfff6dc, 0.42);
   LAMP.taxi.cone = cone(LAMP.taxi.position, 2.4, 1.1, 0.3, 0xffe2b0, 0.18);
 
@@ -590,7 +606,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
   addDetailShader(M.fin, slotU.fin); addDetailShader(M.fairing, slotU.fairing);
   group.traverse((m) => { if (m.isMesh && m.material?.userData?.detailShader) ensureDetailUv(m.geometry); });
   // bare metal and rubber get real values when detail is on; every standard material gets the environment map
-  const surfaceDetail = surfaceDetailSwitch(group, { metal: [M.metal, M.rim, pitotMat], rubber: [M.tire, M.boot, M.propBoot], spinner: M.spinner,
+  const surfaceDetail = surfaceDetailSwitch(group, { metal: [M.metal, M.rim, pitotMat], rubber: [M.tire, M.boot, M.propBoot, M.seal], spinner: M.spinner,
     coat: [M.skin, M.skinPart, M.surface, M.surfPart, M.base, M.baseDS, M.primary, M.fin, M.fairing] });   // every level: the coat's reflection is a color the LOD rule keeps
 
   if (D.merge) { mergeStill(group); mergeStill(jacks); }
@@ -611,8 +627,9 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     else {
       // painted: a glossy finish (no metal, which goes grey without an environment map). A light paint gets a faint
       // self-light so it reads as white like the banner's spinner even under the dim hangar lights.
-      M.spinner.color.setHex(pc.spinner); M.spinner.metalness = 0; M.spinner.roughness = 0.24;
-      M.spinner.emissive.setHex(pc.spinner); M.spinner.emissiveIntensity = luminance(pc.spinner) > 0.8 ? 0.22 : 0;
+      // painted: the same PBR values as the body paint (0.6.7: no self-light; it read brighter than the cowl)
+      M.spinner.color.setHex(pc.spinner); M.spinner.metalness = M.skin.metalness; M.spinner.roughness = M.skin.roughness;
+      M.spinner.emissive.setHex(0x000000); M.spinner.emissiveIntensity = 0;
     }
     for (const m of marks) { m.material.map = marksTex; m.material.needsUpdate = true; }
     surfaceDetail.spinnerMetal(pc.spinner == null);   // last: it reads the spinner's values and syncs the clear-coat twins
@@ -630,8 +647,11 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     steer.rotation.y = -(p.motion.rudder || 0) * NOSE_STEER_DEG * DEG * (p.legs.nose > 0.98 ? 1 : 0);
     for (const [h, side] of noseDoors) h.rotation.z = side * p.gearDoors.nose * 1.35;
     blades.rotation.z = -p.bladeAngle;
-    disc.visible = p.blur > 0.01; discMat.opacity = 0.9 * p.blur;
-    M.blade.transparent = p.blur > 0; M.blade.opacity = 1 - 0.8 * p.blur;
+    disc.visible = p.blur > 0.01; discMat.opacity = discOpacity(p.blur, p.rpm);
+    // (0.6.7) the blades and their boots fade out as the disc fades in, and are gone at full speed: at cruise only the
+    // translucent disc and its faint tip ring are left (they used to stay as solid dark shapes)
+    blades.visible = p.blur < 0.97;
+    for (const mm of [M.blade, M.propBoot]) { mm.transparent = p.blur > 0; mm.opacity = 1 - p.blur; mm.depthWrite = p.blur < 0.5; }
     const cf = smooth(p.motion.cowl);
     for (const f of cowlFlaps) f.hinge.quaternion.setFromAxisAngle(f.axis, f.sgn * cf * LIMITS.cowlDeg * DEG);
     // control surfaces, flaps, trim tab, cabin doors
@@ -653,6 +673,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     }
     // a strobe flash lights the wing around it (and, faintly, the canopy frame) the way a pilot sees it at night
     for (const f of strobeFlash) f.light.intensity = p.lit[f.name] ? 6 : 0;
+    for (const f of navGlow) f.light.intensity = p.lit[f.name] ? NAV_GLOW : 0;
     cabin.set(p.cabin);
     // demo mode only: glows that explain what a switch does (a real airplane shows none of these)
     const demo = p.mode === 'demo';

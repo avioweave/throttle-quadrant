@@ -128,6 +128,22 @@ export function meanColor(root, liveryU = null, dirs = null) {
   return dsum.map((cc, j) => (dtot[j] > 0 ? cc.multiplyScalar(1 / dtot[j]) : mean.clone()));
 }
 
+/** Boxes [{ size: [x, y, z], at: [x, y, z], rotZ? }] or cylinders [{ disc: r, h, at }] -> one flat-shaded geometry. */
+export function silhouetteGeometry(parts) {
+  const geos = parts.map((p) => {
+    const g = p.disc ? new THREE.CylinderGeometry(p.disc, p.disc, p.h || 0.02, p.sides || 6, 1, false) : new THREE.BoxGeometry(...p.size);
+    if (p.rotZ) g.rotateZ(p.rotZ);
+    if (p.rotX) g.rotateX(p.rotX);
+    if (p.rotY) g.rotateY(p.rotY);
+    g.translate(...p.at);
+    const n = g.toNonIndexed(); n.deleteAttribute('uv'); return n;
+  });
+  const pos = [], nrm = [];
+  for (const g of geos) { pos.push(...g.attributes.position.array); nrm.push(...g.attributes.normal.array); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return out;
+}
 const BLOB = 1.25;   // measured (browser-lod.mjs, day): this gives the low level's pixel count at the dot distance
 const DOT_SHADE = 0.72;   // measured (browser-lod.mjs): an unshaded blob read 15-35 % lighter than the low level at the dot distance   // the blob's share of the spread ellipsoid (thin wings and tail cover less than a solid shell)
 function surfaceMoments(group, inv) {
@@ -152,7 +168,7 @@ function surfaceMoments(group, inv) {
  * Prepare the far and dot stages on a built low level. opts: { cell (m, default 0.3), size: {x,y,z} (the blob's
  * full size, default from the surface spread), blob (a model's own scale on that), liveryU }. Returns { apply(stage), refresh(), stats(), dot }.
  */
-export function prepareStages(low, { cell = 0.3, size = null, blob = 1, liveryU = null } = {}) {
+export function prepareStages(low, { cell = 0.3, size = null, blob = 1, liveryU = null, silhouette = null } = {}) {
   const group = low.group;
   group.updateWorldMatrix(true, true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
@@ -184,6 +200,7 @@ export function prepareStages(low, { cell = 0.3, size = null, blob = 1, liveryU 
   // (measured when the dot is painted: some models shape their meshes in the first pose, after this runs)
   const dim = new THREE.Vector3(1, 1, 1);
   function fitBlob() {
+    if (silhouette) return;
     group.updateWorldMatrix(true, true); inv.copy(group.matrixWorld).invert();
     const mom = surfaceMoments(group, inv);
     dim.copy(size ? new THREE.Vector3(size.x, size.y, size.z) : mom.sigma.clone().multiplyScalar(2 * Math.sqrt(3) * BLOB * blob));
@@ -192,8 +209,14 @@ export function prepareStages(low, { cell = 0.3, size = null, blob = 1, liveryU 
   const dotMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0.05 });
   // two-toned like the model: each blob vertex takes the mean color of the surfaces facing its way (a white top and
   // a red belly show as such from above and below), so the dot matches the side the camera sees
-  const dotGeo = new THREE.IcosahedronGeometry(0.5, 0);
-  const dirsOf = () => { const p = dotGeo.attributes.position, out = []; for (let i = 0; i < p.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(p, i).multiply(dim).normalize()); return out; };
+  // (0.6.7) or a crude silhouette of the model (silhouette(): a few boxes in the model's frame, <= 60 triangles):
+  // its faces take the colors by facing the same way
+  const dotGeo = silhouette ? silhouetteGeometry(silhouette()) : new THREE.IcosahedronGeometry(0.5, 0);
+  const dirsOf = () => {
+    const p = dotGeo.attributes.position, n = dotGeo.attributes.normal, out = [];
+    for (let i = 0; i < p.count; i++) out.push(silhouette ? new THREE.Vector3().fromBufferAttribute(n, i).normalize() : new THREE.Vector3().fromBufferAttribute(p, i).multiply(dim).normalize());
+    return out;
+  };
   dotGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(dotGeo.attributes.position.count * 3).fill(0.5), 3));
   const dot = new THREE.Mesh(dotGeo, dotMat);
   dot.name = 'lod-dot'; dot.userData.dot = true; dot.visible = false;
@@ -237,7 +260,7 @@ export function prepareStages(low, { cell = 0.3, size = null, blob = 1, liveryU 
     return s;
   }
   function triangles(s) {
-    if (s === 'dot') return 20;
+    if (s === 'dot') return dotGeo.attributes.position.count / 3;
     let n = 0;
     for (const x of meshes) { const g = s === 'far' ? x.far : x.near; if (g) n += Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3); }
     return n;

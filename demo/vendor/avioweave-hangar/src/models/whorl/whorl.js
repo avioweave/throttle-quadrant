@@ -65,8 +65,15 @@ function discTexture(tips, tail = false) {
   return tex(c);
 }
 
+/** The dot stage's outline (0.6.7): cabin, tail boom and the three main blades (thin slats, not a disc: a disc
+ * covers far more sky than the blades do); 60 triangles. */
+const whorlSilhouette = () => [
+  { size: [1.4, 1.5, 4.0], at: [0, 1.4, -0.5] }, { size: [0.26, 0.5, 5.2], at: [0, 1.9, 4.0] },
+  ...[0, 1, 2].map((k) => { const a = k * 2 * Math.PI / 3; return { size: [4.6, 0.04, 0.3], rotY: -a, at: [Math.cos(a) * 2.6, 2.72, -0.05 - Math.sin(a) * 2.6] }; }),
+];
+
 export function buildWhorl({ registration, pattern, second, wingPattern, colors, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
-  const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv]), { levels, distances: lodDistances, far: { blob: 0.88 } });   // (the cabin is a compact shape: measured, browser-lod.mjs)
+  const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv]), { levels, distances: lodDistances, far: { silhouette: whorlSilhouette } });
   const { lod, L, built } = lodm;
   const main = L[built[0]];
 

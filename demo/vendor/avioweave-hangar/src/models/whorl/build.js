@@ -23,7 +23,7 @@ export const REG = { z0: 2.6, z1: 4.2, v0: 0.28, v1: 0.72, out: 0.006 };   // th
 export const WHORL_DETAIL = {
   high: { name: 'high', ringN: 40, zSteps: 64, interior: true, liner: true, bladeSeg: 16, discSeg: 72, tube: [40, 8], lens: [12, 8], merge: false, glassOpacity: 0.2, doorSeg: [10, 8], cutDoors: true },
   medium: { name: 'medium', ringN: 16, zSteps: 24, interior: false, liner: true, bladeSeg: 4, discSeg: 32, tube: [14, 5], lens: [6, 4], merge: true, glassOpacity: 0.72, doorSeg: [4, 3], cutDoors: true },
-  low: { name: 'low', ringN: 8, zSteps: 11, interior: false, liner: false, bladeSeg: 1, discSeg: 12, tube: [6, 3], lens: [4, 3], merge: true, glassOpacity: 1, doorSeg: [1, 1], cutDoors: false, simple: true },   // low: opaque tinted glass
+  low: { name: 'low', ringN: 8, zSteps: 11, interior: false, liner: false, bladeSeg: 1, discSeg: 12, tube: [6, 3], lens: [4, 3], merge: true, glassOpacity: 1, doorSeg: [2, 3], cutDoors: false, simple: true },   // low: opaque tinted glass
 };
 
 /** x of the body skin at station z and height y (right side; the superellipse solved for x). */
@@ -196,7 +196,7 @@ export function buildWhorlLevel(D) {
       if (D.liner) { const ig = doorGeo(side, Dd, Dd.z0 - 0.015, Dd.z1 + 0.015, Dd.v0 - 0.01, Dd.v1 + 0.01, out - 0.01, D.doorSeg); if (kind === 'pilot') ig.translate(-front.x, 0, -front.z); mesh(ig, M.doorLining, pivot, `${kind}-door-lining`).userData.surface = 'inner'; }
       // the door's window: glass a hair outside the door skin
       const w = Dd.win, a = lerp(Dd.z0, Dd.z1, w.inset), b = lerp(Dd.z0, Dd.z1, 1 - w.inset);
-      const wg = doorGeo(side, Dd, a, b, w.v0, w.v1, out + 0.003, [Math.max(1, D.doorSeg[0] - 2), Math.max(1, D.doorSeg[1] - 2)]);
+      const wg = doorGeo(side, Dd, a, b, w.v0, w.v1, out + 0.003, [Math.max(2, D.doorSeg[0] - 2), Math.max(3, D.doorSeg[1] - 2)]);   // (0.6.7: a flat 1 x 1 window let the curved skin poke through its middle as a white line at low)
       if (kind === 'pilot') wg.translate(-front.x, 0, -front.z);
       const wm = mesh(wg, M.doorGlass, pivot, `${kind}-door-window`); wm.renderOrder = 4;
       if (!D.simple) {   // a dark handle
@@ -341,7 +341,11 @@ export function buildWhorlLevel(D) {
   const bladeGeo = (() => {
     const loop = foilLoop(0.12, 0.01, 0, 1, D.simple ? 2 : D.interior ? 8 : 4);
     const steps = Math.max(1, D.bladeSeg), xs = Array.from({ length: steps + 1 }, (_, i) => lerp(H_.bladeRoot, R, i / steps));
-    if (!D.simple) { for (const e of [0.2, 0.4]) xs.push(R - e - 0.002, R - e + 0.002); xs.push(R - 0.045, R - 0.041, H_.gripOut + 0.05, H_.gripOut + 0.2); }
+    // ring pairs at the tip-band edges on every level (0.6.7: low had only a root and a tip ring, so the tip band's
+    // color ran down the whole blade and the blades looked white), and the end of the root shank
+    for (const e of [0.2, 0.4]) xs.push(R - e - 0.002, R - e + 0.002);
+    xs.push(H_.bladeRoot + 0.32);
+    if (!D.simple) xs.push(R - 0.045, R - 0.041, H_.gripOut + 0.05, H_.gripOut + 0.2);
     xs.sort((a, b) => a - b);
     const rings = xs.map((x) => {
       const rootT = clamp((x - H_.bladeRoot) / 0.32), tipT = clamp((x - (R - 0.35)) / 0.35);
@@ -399,7 +403,7 @@ export function buildWhorlLevel(D) {
   const TR = ROTOR.tailRadius, T_ = TAIL_HEAD;
   const tbGeo = (() => {
     const loop = foilLoop(0.12, 0, 0, 1, D.simple ? 2 : 4), rings = [];
-    const ys = D.simple ? [T_.bladeRoot, 0.2, TR] : [T_.bladeRoot, 0.1, 0.2, TR - 0.182, TR - 0.178, TR - 0.092, TR - 0.088, TR];
+    const ys = D.simple ? [T_.bladeRoot, 0.2, TR - 0.092, TR - 0.088, TR] : [T_.bladeRoot, 0.1, 0.2, TR - 0.182, TR - 0.178, TR - 0.092, TR - 0.088, TR];
     for (const y of ys) { const rt = clamp((y - T_.bladeRoot) / 0.14), ch = lerp(T_.rootChord, T_.chord, smooth(rt)), th = lerp(0.3, 0.12, smooth(rt)) / 0.12;
       rings.push(loop.map(([cx, cy]) => new THREE.Vector3(cy * ch * th, y, -lerp(0.5, 0.3, smooth(rt)) * ch + cx * ch))); }
     const g = loft(rings, { capStart: true, capEnd: true });

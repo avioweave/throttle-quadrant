@@ -25,11 +25,15 @@ export function beamTexture() {
 /** The blur of a fast-turning propeller, with yellow tips. */
 export function propDiscTexture() {
   const c = canvas(256, 256), g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 20, 128, 128, 128);
-  gr.addColorStop(0, 'rgba(40,44,50,0.0)'); gr.addColorStop(0.25, 'rgba(40,44,50,0.55)'); gr.addColorStop(0.86, 'rgba(60,64,70,0.4)');
-  gr.addColorStop(0.88, 'rgba(255,214,64,0.85)'); gr.addColorStop(0.97, 'rgba(255,214,64,0.7)'); gr.addColorStop(1, 'rgba(255,214,64,0)');
+  // (0.6.7) a translucent gray blur; the painted tips show only as a faint, dim, washed-out ring: the yellow covers
+  // a few percent of the circle the tips sweep, so the eye averages it with the sky behind
+  gr.addColorStop(0, 'rgba(40,44,50,0.0)'); gr.addColorStop(0.25, 'rgba(40,44,50,0.42)'); gr.addColorStop(0.86, 'rgba(60,64,70,0.26)');
+  gr.addColorStop(0.88, 'rgba(150,142,112,0.24)'); gr.addColorStop(0.97, 'rgba(150,142,112,0.18)'); gr.addColorStop(1, 'rgba(150,142,112,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
   return tex(c);
 }
+/** The blur disc's opacity: up with the blur, then thinning as the rpm climbs (the blades spend less time anywhere). */
+export const discOpacity = (blur, rpm = 0) => 0.9 * blur * (1 - 0.45 * Math.min(1, Math.max(0, (rpm - 750) / 1700)));
 /** Wavy heat lines, scrolled upward over the heated pitot tube. */
 export function shimmerTexture() {
   const c = canvas(64, 128), g = c.getContext('2d');
