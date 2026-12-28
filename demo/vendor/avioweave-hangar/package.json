@@ -1,6 +1,6 @@
 {
   "name": "@lewismoten/avioweave-hangar",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "AvioWeave Hangar: AvioWeave's own 3D vehicle models for three.js: Needle (low-wing trainer), Whorl (light helicopter), Bobbin (paraglider), Tatting (weight-shift trike and hang glider), Skein (hot-air balloon) and Darner (blimp with a walkable gondola), each in five stages of detail on one shared paint system, plus a small shared walk system. Part of the AvioWeave family.",
   "type": "module",
   "main": "src/index.js",

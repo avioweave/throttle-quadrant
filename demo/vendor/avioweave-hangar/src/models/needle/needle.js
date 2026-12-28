@@ -97,6 +97,9 @@ export function buildNeedle({ pilot = false, registration, pattern, wingPattern,
     view.surfaceDetail = detailOn;
     return detailOn;
   }
+  /** The exhaust stain (0.8.1, part of surface detail): false shows a factory-fresh belly; tests compare the two. */
+  let stainOn = true;
+  function setStain(on = true) { stainOn = !!on; detailShared.detailSootScale.value = stainOn ? 1 : 0; view.stain = stainOn; return stainOn; }
 
   // ---- mask liveries (AeroWeave designs, src/common/livery-design.js): an extra option over the paint above.
   // design = designFromJson(livery.json) / loadLiveryDesign(url); atlas = loadLiveryAtlas(design) (a page). The
@@ -226,7 +229,7 @@ export function buildNeedle({ pilot = false, registration, pattern, wingPattern,
     /** Paint finish per color slot: { base, primary, accent } each 'gloss' | 'satin' | 'matte' | 'metallic'. */
     setFinish: (finish = {}) => setLivery({ ...livery, finish: { ...livery.finish, ...finish } }),
     /** The close-up surface layer on or off (off = exactly the plain 0.6.2 look). */
-    setSurfaceDetail, get surfaceDetail() { return detailOn; },
+    setSurfaceDetail, get surfaceDetail() { return detailOn; }, setStain, get stain() { return stainOn; },
     /** Tail number backing: 'auto' | 'none' | 'panel' | 'default' (the design's own); text color 'auto' | '#RRGGBB'. */
     setRegistrationStyle: ({ backing, textColor } = {}) => setLivery({ ...livery, ...(backing !== undefined ? { backing } : {}), ...(textColor !== undefined ? { textColor } : {}) }),
     /** A named scheme by name, e.g. setPreset('Charcoal & Gold'): pattern, wing pattern and colors. */

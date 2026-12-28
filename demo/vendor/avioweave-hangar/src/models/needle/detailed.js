@@ -18,13 +18,60 @@ import { haloDriver } from './halo.js';
 import { bootRings } from './boots.js';
 import { addLiveryShader } from '../../common/livery-design.js';
 import { NOSE_END } from './livery-uv.js';
-import { detailMaps, detailUniforms, sharedDetail, addDetailShader, ensureDetailUv, slotTexture, surfaceDetailSwitch } from './surface-detail.js';
+import { detailMaps, detailUniforms, sharedDetail, addDetailShader, ensureDetailUv, slotTexture, surfaceDetailSwitch, EXHAUST } from './surface-detail.js';
 import { mergeStill, mergeGeometries } from './lod.js';
 import { LIMITS } from './state.js';
 
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
 const DEG = Math.PI / 180;
+
+/** Cowl flaps (z range and polar angles, left side; 0.8.1: inner edge at 243 deg leaves the exhaust stacks a strip of
+ * lower cowl skin between the flap and the nose gear doors). */
+export const COWL_FLAP = Object.freeze({ za: -3.21, zb: -2.76, t0: 198, t1: 243 });
+/** The belly's y at (x, z): the body's superellipse section solved for its lower surface. */
+export function bellyY(x, z) {
+  const q = section(z), cy = (q.bot + q.top) / 2, hh = (q.top - q.bot) / 2, E = expAt(z);
+  return cy - hh * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / q.hw), E)), 1 / E);
+}
+/** An exhaust stack's centerline (model frame) for side -1 | 1: root inside the cowl, tip below the belly. */
+export function exhaustLine(side) {
+  const E = EXHAUST;
+  return { a: new THREE.Vector3(side * E.x, bellyY(E.x, E.z0) + E.inside, E.z0), b: new THREE.Vector3(side * E.x, bellyY(E.x, E.z1) - E.drop, E.z1), r: E.r };
+}
+/** Heat tint along a stack (0 at the cowl .. 1 at the tip): blue-violet where it ran hottest, bronze, straw, steel. */
+export const HEAT_TINT = [[0, 0x7672a8], [0.3, 0x86709a], [0.52, 0xb4875a], [0.74, 0xd6b87c], [0.9, 0xd0cec8], [1, 0xb8b6b0]];
+export function heatColor(t, out = new THREE.Color()) {
+  let i = 0; while (i < HEAT_TINT.length - 2 && t > HEAT_TINT[i + 1][0]) i++;
+  const [t0, c0] = HEAT_TINT[i], [t1, c1] = HEAT_TINT[i + 1];
+  return out.setHex(c0).lerp(new THREE.Color(c1), Math.min(1, Math.max(0, (t - t0) / (t1 - t0))));
+}
+/** One stack: outer wall with heat-tint vertex colors, a rolled lip and a sooty inner wall (closed at the root). */
+export function exhaustGeometry(side, seg = 16, rings = 8) {
+  const { a, b, r } = exhaustLine(side), w = EXHAUST.wall, dir = b.clone().sub(a), len = dir.length(); dir.normalize();
+  const u = new THREE.Vector3(1, 0, 0), v = new THREE.Vector3().crossVectors(dir, u).normalize(); u.crossVectors(v, dir).normalize();
+  const pos = [], col = [], idx = [], c = new THREE.Color(), soot = new THREE.Color(0x1c1814);
+  // profile: (t along, radius, color fn): outer root -> outer tip -> lip (two rings) -> inner tip -> inner root (cap)
+  const prof = [[0, 0, heatColor(0).clone()]];   // closed: a root cap inside the cowl
+  for (let k = 0; k <= rings; k++) prof.push([k / rings * len, r, heatColor(k / rings).clone()]);
+  prof.push([len + w * 0.6, r - w * 0.3, heatColor(1).clone().multiplyScalar(0.8)]);
+  prof.push([len + w * 0.6, r - w * 1.3, soot.clone().multiplyScalar(1.6)]);
+  prof.push([len - 0.01, r - w, soot.clone()]);
+  prof.push([0.002, r - w, soot.clone()]);
+  prof.push([0.002, 0, soot.clone()]);
+  for (const [t, rad, cc] of prof) for (let j = 0; j <= seg; j++) {
+    const ang = j / seg * Math.PI * 2, p = a.clone().addScaledVector(dir, t).addScaledVector(u, Math.cos(ang) * rad).addScaledVector(v, Math.sin(ang) * rad);
+    pos.push(p.x, p.y, p.z); col.push(cc.r, cc.g, cc.b);
+  }
+  for (let k = 0; k < prof.length - 1; k++) for (let j = 0; j < seg; j++) {
+    const i0 = k * (seg + 1) + j, i1 = i0 + 1, i2 = i0 + seg + 1, i3 = i2 + 1;
+    idx.push(i0, i1, i2, i1, i3, i2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 /** Nose wheel steering travel each way (degrees) at full rudder pedal. */
 export const NOSE_STEER_DEG = 25;
@@ -97,6 +144,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     // way, so the canopy reads the same as the levels switch; polygonOffset keeps the glass edge off the skin
     glass: new THREE.MeshStandardMaterial({ color: 0xb8d4ea, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, emissive: 0x000000, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     boot: std(0x26292d, { roughness: 0.85, emissive: 0x000000 }),
+    exhaust: std(0xffffff, { vertexColors: true, roughness: 0.45, metalness: 0.3 }),   // heat-tinted stainless (0.8.1)
     propBoot: std(0x141518, { roughness: 0.95, emissive: 0x000000 }),   // the propeller's heater boots
   };
   M.tab = trimTabColor == null ? M.surface : std(trimTabColor, { roughness: 0.5 });
@@ -346,7 +394,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
 
   // ---- cowl flaps: one door each side on the lower back edge of the engine cover, hinged at its front edge; open,
   // its back edge swings out and shows the dark air exit behind it
-  const cowlFlaps = [], CF = { za: -3.21, zb: -2.76, t0: 198, t1: 262 };
+  const cowlFlaps = [], CF = COWL_FLAP;
   for (const side of [-1, 1]) {
     const th = (u) => { const d = lerp(CF.t0, CF.t1, u) * DEG; return side < 0 ? d : Math.PI - d; };   // left: 198..262 deg; right mirrored
     const a = bodyPoint(CF.za, th(0), 0.006), b = bodyPoint(CF.za, th(1), 0.006), mid = a.clone().add(b).multiplyScalar(0.5);
@@ -359,6 +407,8 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
     cowlFlaps.push({ hinge, axis, sgn: outward(1) > outward(-1) ? 1 : -1 });
   }
   { const c = bodyPoint(CF.zb, CF.t0 * DEG + 0.35, 0.03); anchor('cowl', c.x, c.y, CF.zb - 0.05); }
+  // ---- exhaust stacks (0.8.1): two short stainless tailpipes out of the lower cowl, heat-tinted (vertex colors)
+  for (const side of [-1, 1]) { const m = mesh(exhaustGeometry(side, D.cabin ? 16 : 8, D.cabin ? 8 : 4), M.exhaust, group, 'exhaust-stack'); m.userData.side = side; }
 
   // ---- landing gear. Main legs fold inward into the wings; the nose leg folds back into the nose.
   const WHEEL_R = 0.21, NOSE_R = 0.17;
@@ -606,7 +656,7 @@ export function buildDetailed(D, { trimTabColor = null, liveryU = null, detailSh
   addDetailShader(M.fin, slotU.fin); addDetailShader(M.fairing, slotU.fairing);
   group.traverse((m) => { if (m.isMesh && m.material?.userData?.detailShader) ensureDetailUv(m.geometry); });
   // bare metal and rubber get real values when detail is on; every standard material gets the environment map
-  const surfaceDetail = surfaceDetailSwitch(group, { metal: [M.metal, M.rim, pitotMat], rubber: [M.tire, M.boot, M.propBoot, M.seal], spinner: M.spinner,
+  const surfaceDetail = surfaceDetailSwitch(group, { metal: [M.metal, M.rim, pitotMat], rubber: [M.tire, M.boot, M.propBoot, M.seal], spinner: M.spinner, parts: [{ materials: [M.exhaust], finish: 'heat' }],
     coat: [M.skin, M.skinPart, M.surface, M.surfPart, M.base, M.baseDS, M.primary, M.fin, M.fairing] });   // every level: the coat's reflection is a color the LOD rule keeps
 
   if (D.merge) { mergeStill(group); mergeStill(jacks); }

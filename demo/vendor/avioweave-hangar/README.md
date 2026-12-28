@@ -550,10 +550,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.8.0
+npm install three github:lewismoten/avioweave-hangar#v0.8.1
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.8.0"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.8.1"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -777,10 +777,21 @@ and Fleet balloon liveries (mask atlases per aircraft type: `LIVERY_ATLASES`, `a
 (`src/common/walk/walk.js`: walk spaces, walkers, doors, seats, all JSON). Fleet blimp liveries are not mapped onto
 Darner yet.
 
+**0.8.1 Needle exhaust stain.** Two short stainless exhaust stacks now leave the lower cowl just ahead of its aft
+edge (4.4 cm across, tips 7.5 cm below the belly, 3.1 cm or more from the cowl flaps and nose gear doors at every
+pose), heat-tinted from blue-violet near the cowl through bronze and straw to plain steel at the lip. Behind them a
+faint, well-kept soot stain streaks aft along the belly and up the lower side (the airflow carries it), drawn in the
+surface layer: over any paint or livery, on the high and medium levels only, and only while Surface detail is on.
+Measured on a real GPU behind the stacks: 8 % darker on white paint, 15 % on charcoal, 9 % over a mask livery,
+8 % at medium, 0 at low; clean skin elsewhere unchanged. `plane.setStain(false)` shows a factory-fresh belly. The
+surface layer itself moved to `src/common/surface-detail.js` so every model can reuse it (Needle's
+`surface-detail.js` re-exports it). Tests: test/needle-081.test.mjs, test/browser-needle-081.mjs.
+
 ### Surface detail (0.6.3)
 
 A close-up layer over the paint, separate from it, so any scheme or livery looks painted onto real panels
-(`src/models/needle/surface-detail.js`). It is generated in code at load (about half a second, once), with no image
+(Needle's layout in `src/models/needle/surface-detail.js`; since 0.8.1 the shared machinery, stamps, shader and
+switch live in `src/common/surface-detail.js` for every model). It is generated in code at load (about half a second, once), with no image
 files.
 
 - **Maps in Needle's own uv spaces.** The fuselage map is 2048 x 512 and the wing/tail/fin map 2048 x 1024. Each has
@@ -795,7 +806,8 @@ files.
   - wing: rib and spar joints, the root seam, a fuel cap with a metal rim, underside inspection plates and a rough
     non-slip walkway on the root;
   - tail: joints on the stabilizer and fin;
-  - light wear: staining behind the cowl's air exit, belly grime, grime by the gear.
+  - light wear: a faint exhaust stain behind the stacks (0.8.1, a soot channel tinted warm grey), belly grime,
+    grime by the gear.
   Most light-aircraft rivets are flush, so none are drawn. The hinge gaps are real geometry already.
 - **Order.** Paint first, then the tail number (and its panel), then the seams. The tail number samples the same
   fuselage map, so a seam runs through the letters the way it would through real paint.
@@ -1003,6 +1015,7 @@ NODE_PATH=/path/to/node_modules node test/browser-livery.mjs http://127.0.0.1:18
 NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder] shots/       # picker + gallery link
 NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:8080/ shots/    # Needle 0.6.1 review checks
 NODE_PATH=/path/to/node_modules node test/browser-darner.mjs http://127.0.0.1:18761/ shots/   # Darner: walking inside, the door, riding along
+NODE_PATH=/path/to/node_modules node test/browser-needle-081.mjs http://127.0.0.1:18761/ shots/   # Needle exhaust stain and stacks (real GPU: Vulkan)
 ```
 
 test/browser-liveries.mjs runs its own server that mimics `lewismoten.github.io`: this repo at `/avioweave-hangar/`
