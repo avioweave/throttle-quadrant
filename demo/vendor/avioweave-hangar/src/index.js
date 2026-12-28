@@ -14,16 +14,18 @@ import { buildBobbin } from './models/bobbin/bobbin.js';
 import { BOBBIN_PAINT } from './models/bobbin/paint.js';
 import { buildTatting } from './models/tatting/tatting.js';
 import { TATTING_PAINT } from './models/tatting/paint.js';
+import { buildSkein } from './models/skein/skein.js';
+import { SKEIN_PAINT } from './models/skein/paint.js';
 
 import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
-export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
+export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, ATLASES as LIVERY_ATLASES, atlasFor, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
 export { liverySpot, islandOf, islandUV, addLiveryUV, NOSE_END, surfaceKeyOf, STANDARD_SURFACES, designRemap, remapLiveryUV } from './models/needle/livery-uv.js';
 export {
   LIVERY_TYPES, LIVERY_PALETTE_NAMES, DEFAULT_LIVERIES_BASE, LIVERY_CHANNEL, LIVERY_SELECTION_KEY, THUMB_ASSET, surfaceMatrix, composeMatrix,
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.6.9';
+export const VERSION = '0.7.0';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -79,6 +81,15 @@ export const MODELS = {
     paint: TATTING_PAINT,
     build: buildTatting,
   },
+  skein: {
+    name: 'Skein',
+    kind: 'balloon',
+    aircraftType: 'balloon',   // the AvioWeave Liveries type (catalog types.balloon)
+    modes: MODES,
+    description: 'A generic hot-air balloon of about 2,550 m3: sixteen gores with load tapes, a parachute vent and turning vents, a double burner with flames and pilot lights, a wicker basket with a pilot and up to three passengers.',
+    paint: SKEIN_PAINT,
+    build: buildSkein,
+  },
 };
 
 /**
@@ -97,7 +108,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle, buildWhorl, buildBobbin, buildTatting };
+export { buildNeedle, buildWhorl, buildBobbin, buildTatting, buildSkein };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -127,4 +138,8 @@ export { PHASES, launchPhase, launchPose, LAUNCH } from './common/ultralight/lau
 export { TATTING_PAINT, TATTING_PRESETS, SAIL_PATTERNS, sailPaintAt } from './models/tatting/paint.js';
 export { normTattingState, restTatting, stepTatting, wingAngles, VARIANTS as TATTING_VARIANTS, LIMITS as TATTING_LIMITS } from './models/tatting/state.js';
 export { drawSail, TATTING_LOD_DISTANCES } from './models/tatting/tatting.js';
-export { WING as TATTING_WING, wingArea, noseAngle } from './models/tatting/shape.js';   // foot takeoff and landing (0.6.8)
+export { WING as TATTING_WING, wingArea, noseAngle } from './models/tatting/shape.js';
+export { SKEIN_PAINT, SKEIN_PRESETS, ENVELOPE_PATTERNS, CROWN_PATTERNS, envelopePaintAt } from './models/skein/paint.js';
+export { normSkeinState, restSkein, stepSkein, stepFlight, restFlight, sightseeing, flightPhase, FLIGHT as SKEIN_FLIGHT } from './models/skein/state.js';
+export { drawEnvelope, SKEIN_LOD_DISTANCES } from './models/skein/skein.js';
+export { ENVELOPE, BASKET, envelopeVolume } from './models/skein/shape.js';   // foot takeoff and landing (0.6.8)

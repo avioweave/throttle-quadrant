@@ -36,10 +36,34 @@ export const ATLAS = (() => {
   return { wing, body, nose, fin, base, W: 2048 + 2 * G, H: fin.y + fin.h + G };
 })();
 
+/**
+ * Mask atlases for the other aircraft types (same gutters). Balloon: the gore column on the left, crown, skirt and
+ * basket stacked beside it. Blimp: envelope on top, gondola and blimpFin below.
+ */
+const stack = (col) => {   // col: [[name, w, h], ...] stacked top to bottom from (x, G)
+  let y = G; const out = {};
+  for (const [n, w, h, x] of col) { out[n] = { x, y, w, h }; y += h + 2 * G; }
+  return out;
+};
+export const ATLASES = {
+  airplane: ATLAS,
+  balloon: (() => {
+    const right = 384 + 3 * G;
+    const a = { ...stack([['gore', 384, 1536, G]]), ...stack([['crown', 768, 768, right], ['skirt', 1024, 384, right], ['basket', 1024, 512, right]]) };
+    return { ...a, W: right + 1024 + G, H: Math.max(1536 + 2 * G, a.basket.y + 512 + G) };
+  })(),
+  blimp: (() => {
+    const a = stack([['envelope', 2048, 640, G]]), y = a.envelope.y + 640 + 2 * G;
+    a.gondola = { x: G, y, w: 1024, h: 1024 }; a.blimpFin = { x: 1024 + 3 * G, y, w: 1024, h: 1024 };
+    return { ...a, W: 2048 + 4 * G, H: y + 1024 + G };
+  })(),
+};
+/** The atlas layout for a design (by its aircraft type). */
+export const atlasFor = (type = 'airplane') => ATLASES[type] || ATLAS;
 /** Atlas texture coordinates (three.js, texture.flipY = false, so v runs down like the canvas) of source (u, v) on an asset. */
-export function atlasUV(asset, u, v) {
-  const r = ATLAS[asset], cu = Math.min(1, Math.max(0, u)), cv = Math.min(1, Math.max(0, v));
-  return [(r.x + cu * r.w) / ATLAS.W, (r.y + cv * r.h) / ATLAS.H];
+export function atlasUV(asset, u, v, layout = ATLAS) {
+  const r = layout[asset], cu = Math.min(1, Math.max(0, u)), cv = Math.min(1, Math.max(0, v));
+  return [(r.x + cu * r.w) / layout.W, (r.y + cv * r.h) / layout.H];
 }
 /**
  * The display -> source transform of one surface: the clockwise rotation is undone after the flips (Fleet rule;
@@ -103,10 +127,12 @@ async function rawImage(url) {
   return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
 /** Build the mask atlas texture for a design. scale 0.5 makes a 1040 x 1192 texture (full size is 2080 x 2384). */
-export async function loadLiveryAtlas(design, { scale = 0.5 } = {}) {
-  const missing = Object.keys(LIVERY_ASSETS).filter((a) => !design.maskUrls?.[a]);
-  if (missing.length) throw new Error(`livery ${design.id}: no ${missing.join(', ')} mask (is it an airplane design?)`);
-  const imgs = await Promise.all(Object.keys(LIVERY_ASSETS).map(async (a) => [a, await rawImage(design.maskUrls[a])]));
+export async function loadLiveryAtlas(design, { scale = 0.5, layout = atlasFor(design.type) } = {}) {
+  const names = Object.keys(layout).filter((k) => k !== 'W' && k !== 'H' && k !== 'base');
+  const missing = names.filter((a) => !design.maskUrls?.[a]);
+  if (missing.length) throw new Error(`livery ${design.id}: no ${missing.join(', ')} mask for ${design.type || 'airplane'}`);
+  const imgs = await Promise.all(names.map(async (a) => [a, await rawImage(design.maskUrls[a])]));
+  const ATLAS = layout;   // (the rest of this function works on the chosen layout)
   const W = Math.round(ATLAS.W * scale), H = Math.round(ATLAS.H * scale);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d', { colorSpace: 'srgb' });
@@ -135,7 +161,7 @@ export async function loadLiveryAtlas(design, { scale = 0.5 } = {}) {
   tex.colorSpace = THREE.NoColorSpace; tex.flipY = false;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
-  tex.name = `livery-${design.id}`;
+  tex.name = `livery-${design.type || 'airplane'}-${design.id}`;
   return tex;
 }
 

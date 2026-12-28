@@ -20,19 +20,19 @@ dependency: you bring your own copy).
 
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
-| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Three levels of detail. | Ready (0.6.1) |
-| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Three levels of detail. | Ready (0.4.0) |
-| `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Three levels of detail. | Ready (0.5.0) |
-| `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Two more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, and the cart alone. A seated or prone pilot (optional), one white strobe, wingtip LEDs. | Ready (0.6.9) |
+| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.6.1) |
+| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.4.0) |
+| `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.5.0) |
+| `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Two more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, and the cart alone. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
+| `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores with load tapes, a crown with a parachute vent, two turning vents, a skirt, cables to a double burner with flames and blue pilot lights, a wicker basket with a padded rim, fuel tanks, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
 
 Not built yet; all working names and generic designs. Each name comes from sewing, spinning or weaving.
 
-- **Darner** (next, 0.8.0): a blimp. A darner is a darning egg, the smooth egg-shaped form you stretch a sock over to
+- **Darner** (next): a blimp. A darner is a darning egg, the smooth egg-shaped form you stretch a sock over to
   mend it.
-- **Skein** (0.7.0): a hot-air balloon. A skein is a loosely coiled length of yarn, as round and soft as an envelope.
 - **Spool**: a private jet. A spool holds thread wound tight for speed at the machine.
 - **Thimble**: a light experimental airplane. A thimble is the small cap that protects the finger that pushes the needle.
 - **Bodkin**: a fighter jet. A bodkin is a blunt, heavy needle for threading tape through a channel.
@@ -252,6 +252,64 @@ Bobbin's (planted feet still to 2 cm/s and on the ground to 1 cm, nothing below 
 the pilot, no joint turning more than 15 degrees in a frame, end poses equal to standing and flying). Tatting is the
 knotted lace made with a small shuttle.
 
+## Skein, the hot-air balloon
+
+```js
+import { buildSkein, stepFlight, restFlight, sightseeing } from '@lewismoten/avioweave-hangar';
+const balloon = buildSkein({ registration: 'N47AW', crew: 2, pose: 'standing' });   // basket floor on y = 0
+scene.add(balloon.group);
+let sim = restFlight();                                   // your own flight model, or this small one
+function frame(dt, t) {
+  const input = sightseeing(sim, 60, t);                  // climb gently to 60 m, hold, turn slowly round
+  sim = stepFlight(sim, input, dt);
+  balloon.group.position.y = sim.altitude;
+  balloon.update({ ...input, yaw: sim.yaw, lights: { strobe: true }, blink: true }, dt);
+}
+```
+
+| Field | Range | Default | Notes |
+| --- | --- | --- | --- |
+| `burner` | true/false or 0..1 | 0 | The main burner blast: two flames up to about 2.6 m, the envelope lit from inside in its own colors, a warm light on the basket. |
+| `pilotLight` | true/false | true | The small blue pilot flames that light the burner. |
+| `vent` | 0..1 | 0 | The parachute vent in the crown pulled open: the cap lifts 0.7 m and hot air spills out (descend). |
+| `turn` | -1..1 | 0 | The turning vents on the envelope's sides: one opens and the balloon yaws slowly that way. |
+| `yaw` | degrees | 0 | The heading it is drawn at (a balloon drifts with the wind; your flight model owns this). |
+| `crew`, `pose` | 0..3, `'standing'` / `'seated'` | 2, standing | Passengers besides the pilot (also `setCrew`, `setPose` and build options). |
+| `lights` | `{ strobe, panel }` | off | A white strobe on the burner frame and the instrument light. |
+| `blink`, `instant` | | | As for Needle. |
+
+**Flight model and sightseeing (state.js).** `stepFlight(sim, { burner, vent, turn }, dt)` heats the envelope air
+with the burner, lets it cool on its own and faster with the vent open, turns heat into a vertical speed (capped at
+5 m/s, as real balloons climb and sink) and the turning vents into about 6 degrees a second of yaw; the ground stops
+it. `sightseeing(sim, target, t)` returns the inputs for a slow sightseeing flight: short burner blasts by the
+envelope's heat to climb at about 1 m/s and hold within a few meters of `target`, a very slow turn so the view goes
+round, and a gentle 0.3 m/s descent to touchdown when `target` is 0. `flightPhase(sim, target, wasAirborne)` names it
+(`ground`, `climbing`, `cruising`, `descending`, `landed`). In the demo: **Take off / Land** (or G) flies it up to
+60 m and back, and the camera rises with it.
+
+**Liveries.** Skein wears AvioWeave Fleet balloon designs (`type: 'balloon'`): the gore picture once on every gore
+(V 0 at the crown cut, 1 at the mouth), the crown as a top projection, the skirt wrapped once round, one basket panel
+per face. Pick one in the demo's Liveries tab, or send it from the gallery. The registration goes on two opposite
+sides at the widest part.
+
+**Your own people.** `pilot: false` (or `setPilot(false)`, the demo's **Show pilot** box) hides the pilot; `crew: 0`
+hides the passengers. `seatMount` is the pilot's spot on the basket floor; `crewAnchors.spots` are all four.
+
+| Level | Triangles | Draw calls | What it has |
+| --- | --- | --- | --- |
+| `high` | 16,928 | 61 | Six columns across every gore, load tape ribbons, the parachute, people, fuel tanks, burner coils. |
+| `medium` | 5,108 | 39 | Three columns a gore, tapes as lines, still parts merged. From 70 m. |
+| `low` | 1,112 | 23 | One column a gore, no tapes, people or tanks. From 180 m. |
+| `far` | 884 | 17 | The low level clustered on 60 cm. From 420 m. |
+| `dot` | 60 | 1 | Two six-sided drums and the basket, in the balloon's colors. From 1,400 m. |
+
+**How it was checked (test/skein.test.mjs, test/browser-skein.mjs).** The envelope's volume from its profile is
+2,548 m³ (a 90,000 cubic-foot envelope is 2,550); basket 1.4 x 1.1 x 1.12 m; the burner 1.3 m over the basket rim
+and 3 m under the mouth. Every gore carries the same livery uv; every cable runs from the mouth ring to a burner frame
+corner; people stay inside the basket walls and under the burner at every crew size and pose, and don't overlap;
+sightseeing to 60 m never climbs faster than 1.6 m/s and holds within 8 m. A skein is a loosely coiled length of yarn,
+as round and soft as an envelope.
+
 ## Needle: how believable it is
 
 Lewis asked whether Needle would fly. Its proportions sit in the normal light-single range (span 10 m, aspect ratio
@@ -314,7 +372,7 @@ plane.setDesign(null);                                               // back to 
 - Every triangle belongs to one island, so seams (nose to body, the wingtip caps, the fin root) never smear.
 - The registration moves into the design's `bodyID` box and is drawn on its own, so it reads left to right on both
   sides. Parts a design does not cover (spinner trim, fairings, gear doors) take its base color.
-- All three levels of detail wear it. `MODELS.needle.paint.livery` declares the surfaces and assets.
+- All five stages of detail wear it (the far stage and the dot take its colors). `MODELS.needle.paint.livery` declares the surfaces and assets.
 - Both catalog formats work: the first batch (version 1) and **Fleet** (version 2: five aircraft types, a default
   "key colors" and a `colorful` palette per type, rotations and wrap modes). Transforms follow the Fleet rule: the
   stored image is rotated clockwise first, then flipped, so `surfaceMatrix(surface)` (display -> source, a 2x3
@@ -409,10 +467,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.9
+npm install three github:lewismoten/avioweave-hangar#v0.7.0
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.9"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.7.0"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -570,9 +628,12 @@ throws on bad input. `normState(state)` (exported) shows exactly what the model 
 
 ## Levels of detail (LOD)
 
-A model drawn small in the distance doesn't need all its triangles. Every model comes as three built versions
-inside one `THREE.LOD`, plus two far stages (0.6.6) made from the low level, and it picks one each frame by its size
-on screen.
+**Five stages of detail: three built levels (high, medium, low) for close up, plus two simple far-away stages (a
+silhouette, then a dot) so distant aircraft stay cheap.** Far-away aircraft cover only a few pixels, so drawing them in
+full detail would waste the graphics card. Every model keeps all five inside one `THREE.LOD` (`far` and `dot` are made
+from the low level, since 0.6.6) and picks one each frame by its size on screen. Needle and Whorl switch at 25, 70,
+200 and 800 m; Bobbin and Tatting (big wings) at 40, 110, 260 and 900 m; Skein (21 m tall) at 70, 180, 420 and
+1,400 m. The README's model table says the same per model, and test/readme-stages.test.mjs checks it against the code.
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
@@ -625,6 +686,9 @@ test/browser-flight.mjs.
 
 **0.6.9 Tatting.** The weight-shift trike, its hang glider and cart variants (their own section near the top), with the trike engine added to
 the shared powerplant module (`engine: 'trike'`) and the foot-launch cycle reused for the hang glider.
+
+**0.7.0 Skein.** The hot-air balloon (its own section near the top), a flight model with a sightseeing autopilot,
+and Fleet balloon liveries (mask atlases per aircraft type: `LIVERY_ATLASES`, `atlasFor(type)`).
 
 ### Surface detail (0.6.3)
 
@@ -796,7 +860,7 @@ The keys are in outlined groups in the side panel (each heading opens and closes
 | **Paint** | P / W / K L / Y | Next body pattern / next wing pattern / previous and next color set (colors only, the pattern stays) / next named scheme (Shift+Y back) |
 | | R | Edit the tail number (paints as you type; Enter or leaving the box applies; Esc leaves) |
 | **View and camera** | V / 0 | Detail level: cycle high, medium, low, far, dot / back to automatic |
-| | S | The three levels side by side |
+| | S | All five stages of detail side by side |
 | | N | Dim hangar / daylight |
 | | Shift+1 .. Shift+6 | Camera: nose close-up, tail and elevator, left wing, cabin, three-quarter view, top view |
 | | Shift+arrows | Pan the camera |
@@ -820,6 +884,11 @@ hang glider -> cart**, **G (or the Take off / Land button) takes off or lands** 
 hang glider runs and launches or flares and lands), ↑ pushes the bar out (climb), ↓ pulls it in (dive), ← → roll
 (the bar moves the other way), Z X steer the nose wheel, Space starts the engine (trike), 1 wingtip lights, 3 strobe;
 the ROLL L .. ROLL R bar shows the bar's roll. #tatting in the address opens it.
+
+Skein's groups: Look; Paint; View and camera; Burner and flight; Basket; Lights. **Space blasts the burner while held**,
+H the pilot lights, **G (or Take off / Land) flies the sightseeing autopilot up to 60 m or down to land** (the readout
+shows the phase and height), ↓ opens the parachute vent, ← → the turning vents (the TURN L .. TURN R bar), C the
+number of passengers, D standing or seated, 3 strobe, 6 instrument light. #skein opens it.
 
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each
@@ -876,7 +945,7 @@ runs in node with three.js (`npm install` brings it in as a development dependen
 - **Needle** started as the 3D airplane in the AvioWeave Switch Panel demo (first committed there on 2026-12-27,
   "one 3D quarter view of a retractable-gear airplane next to the panel"). The AvioWeave Throttle Quadrant demo kept a
   copy of the same files and added flaps and a trim tab next to it. Moving it here gives one copy both demos install.
-  The hangar added the three levels of detail, the cabin doors, ailerons, elevator, rudder, flaps and trim tab as
+  The hangar added the levels of detail (three built, later five stages), the cabin doors, ailerons, elevator, rudder, flaps and trim tab as
   real cut-out surfaces on hinges, free color picking, tail number editing and flashing lights.
 - Its paint contract (the five patterns, six color sets and the 1024 x 256 side-view texture layout) is shared with a
   different airplane model, a high-wing trainer, in a sister project, so both can wear the same skins. No geometry
