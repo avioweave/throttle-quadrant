@@ -23,6 +23,7 @@ dependency: you bring your own copy).
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Three levels of detail. | Ready (0.6.1) |
 | `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Three levels of detail. | Ready (0.4.0) |
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Three levels of detail. | Ready (0.5.0) |
+| `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Two more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, and the cart alone. A seated or prone pilot (optional), one white strobe, wingtip LEDs. | Ready (0.6.9) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
@@ -183,6 +184,74 @@ harness and speed bar take the stripe color, the cage and risers the accent colo
 frame the base. Schemes: `AvioWeave`, `sunrise`, `high-vis`, `cross-country`, `forest` (`BOBBIN_PRESETS`). No tail
 number: paragliders and paramotors carry none.
 
+## Tatting, the weight-shift trike and hang glider
+
+```js
+import { buildTatting } from '@lewismoten/avioweave-hangar';
+const trike = buildTatting({ variant: 'trike' });   // or 'hangglider', or 'cart'; sits on its wheels, floor y = 0
+scene.add(trike.group);
+trike.update({ bar: { pitch: 0.5, roll: 0 }, steer: 0, rpm: 5600, onGround: false, lights: { strobe: true }, blink: true }, dt);
+```
+
+A weight-shift aircraft has no ailerons, elevator or rudder: the pilot holds a triangular control frame fixed to the
+wing and moves the wing. **Push the bar out = the nose comes up (climb, slower); pull it in = nose down (dive,
+faster); move it to one side = roll the other way** (the pilot's weight goes toward the turn).
+
+| Field | Range | Default | Notes |
+| --- | --- | --- | --- |
+| `bar` | `{ pitch, roll }` -1..1 | 0 | The control bar. pitch +1 pushed out (the wing 8 degrees nose up on the trike, 12 on the hang glider), roll +1 = roll right (the bar moves left). The pilot's hands stay on the grips; on the trike he leans forward to reach a bar pushed out, on the hang glider he swings under it. |
+| `steer` | -1..1 | 0 | The trike's nose wheel, turned by the feet on the foot bar (25 degrees). |
+| `rpm` | 0..6500 | 0 | The engine; the propeller turns 2.62 times slower (reduction drive) and blurs into a disc. |
+| `variant` | `'trike'`, `'hangglider'`, `'cart'` | the build option | Also `setVariant(v)`. Each variant's levels are built the first time it is shown. |
+| `onGround` | true/false | trike: true, hang glider: false | Trike: false climbs 2 m away in 4 s and lets it bank with the bar (25 degrees at full roll); true settles it back on its wheels. Hang glider: the foot launch (below). |
+| `lights` | `{ strobe, nav }` | off | One white strobe on the keel's tail (the anti-collision light 14 CFR 103 asks for at twilight) and small red / green LEDs at the wingtips. No airplane-style landing lights. |
+| `blink`, `instant` | | | As for Needle. |
+
+`view` adds `variant`, `bar`, `steer`, `wingPitchDeg`, `wingRollDeg`, `bankDeg`, `rpm`, `propDisc`, `flying` (0 on
+the ground .. 1) and `launch`. On the trike `launch.phase` is `ground`, `climbing`, `flying` or `landing`; on the hang
+glider it is Bobbin's foot-launch phases (`ground`, `running`, `launching`, `flying`, `flaring`, `landed`, with
+`cycle`, `progress`, root-motion `speed`, `airborne`, `flare` and `prone`). **Hang glider takeoff:** standing with
+the wing on his shoulders (carried 8 degrees nose up) and his hands on the uprights, the pilot runs, the wing lifts
+him, he swings prone and zips his legs into the pod, hands moving down to the base bar. **Landing:** he swings
+upright, pushes out hard to flare (22 degrees more nose up) round the touchdown, runs it out and stands. Each takes
+8 seconds and can turn round half way. In the demo: **Take off / Land** (or G).
+
+**Your own pilot.** `pilot: false` (or `setPilot(false)`, the demo's **Show pilot** box) hides the pilot and keeps the
+seat, control bar, foot bar and harness. `crewAnchors`: `seatMount` (the hips; +y up the torso), `handleLeft` /
+`handleRight` (the base bar grips; they move with the wing) and, on the trike, `footBar` (it turns with the nose
+wheel).
+
+| Level | Trike | Hang glider | Cart |
+| --- | --- | --- | --- |
+| `high` | 12464/73 | 7884/23 | 8056/64 |
+| `medium` | 4494/37 | 2154/20 | 3574/31 |
+| `low` | 1732/31 | 1004/19 | 1548/29 |
+| `far` | 1367/21 | 827/14 | 1208/19 |
+| `dot` | 48/1 | 36/1 | 24/1 |
+
+(triangles / draw calls; the wires are one `LineSegments` not counted. Medium from 40 m, low 110 m, far 260 m, dot
+900 m: the wing is big. The far stage clusters on 45 cm, about two pixels at 260 m; the dot is an outline of the two
+wing halves and the cart or pilot.)
+
+The sail is one closed surface (a cambered, double-surface airfoil twisted 7 degrees nose-down to the tips, with
+anhedral) painted from one picture like Bobbin's canopy; faint batten seams on top; it lets a quarter of the light
+through, so it reads light from below as real sail cloth does. Paint: patterns `avioweave` (default), `tips`,
+`chevrons`, `sunburst`, `two-tone`, `goose`; underside `matching`, `plain`, `reversed`; the seat and harness take the
+stripe color, the cart frame and wheel hubs the accent color, the sail and helmet the base. Schemes: `AvioWeave`,
+`goose` (a pale sail with dark tips and a warm gray bar, for flying with birds), `sunrise`, `high-vis`,
+`cross-country`, `Charcoal & Gold`. No registration: US ultralights carry none.
+
+**How it was checked (test/tatting.test.mjs, test/browser-tatting.mjs).** Sizes against public specs of single-seat
+trikes and hang gliders (span 9-10 m, area 14-16 m², nose angle 120-130 degrees, a 1.5-1.75 m propeller, wheel track
+1.4-1.8 m, hang point 2.1-2.6 m up). Every tube of the trike touches another (within 2 mm) and the cart, wing and
+engine are one connected piece. The propeller stays 5 cm or more from every tube, wire, wheel, the pilot and the
+ground at 36 blade angles and every bar extreme (measured: 20 cm, to the ground). The pilot's hands stay on the grips
+and his feet on the foot bar at every bar and steering extreme, nothing of him passes through a tube, and the seat
+back reclines further than his torso (at least 5 degrees) and stays behind it. The hang glider's launch passes the same rig tests as
+Bobbin's (planted feet still to 2 cm/s and on the ground to 1 cm, nothing below the ground, no wire or tube through
+the pilot, no joint turning more than 15 degrees in a frame, end poses equal to standing and flying). Tatting is the
+knotted lace made with a small shuttle.
+
 ## Needle: how believable it is
 
 Lewis asked whether Needle would fly. Its proportions sit in the normal light-single range (span 10 m, aspect ratio
@@ -340,10 +409,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.8
+npm install three github:lewismoten/avioweave-hangar#v0.6.9
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.8"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.9"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -554,6 +623,9 @@ reclined away from the pilot and clear of the frame, and the paramotor rebuilt f
 drive and engine mount, every frame part touching another; tests: test/bobbin-068.test.mjs, test/crew-anchors.test.mjs,
 test/browser-flight.mjs.
 
+**0.6.9 Tatting.** The weight-shift trike, its hang glider and cart variants (their own section near the top), with the trike engine added to
+the shared powerplant module (`engine: 'trike'`) and the foot-launch cycle reused for the hang glider.
+
 ### Surface detail (0.6.3)
 
 A close-up layer over the paint, separate from it, so any scheme or livery looks painted onto real panels
@@ -742,6 +814,12 @@ Bobbin's groups: Look; Engine; Flight controls; Lights; Paint; View and camera. 
 and the **Show pilot** box). ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
 stops the paramotor, E takes it off or puts it back, 1 nav lights, 3 strobe; the side panel's L BRAKE .. R BRAKE bar
 shows the brakes. P / W / K L / Y paint the canopy (pattern, underside, color sets back and forth, scheme).
+
+Tatting's groups: Look; Paint; View and camera; Engine and type; Control bar and feet; Lights. **E switches trike ->
+hang glider -> cart**, **G (or the Take off / Land button) takes off or lands** (the trike climbs away or settles; the
+hang glider runs and launches or flares and lands), ↑ pushes the bar out (climb), ↓ pulls it in (dive), ← → roll
+(the bar moves the other way), Z X steer the nose wheel, Space starts the engine (trike), 1 wingtip lights, 3 strobe;
+the ROLL L .. ROLL R bar shows the bar's roll. #tatting in the address opens it.
 
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each

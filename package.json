@@ -35,6 +35,6 @@
     "url": "https://github.com/lewismoten/avioweave-throttle-quadrant/issues"
   },
   "devDependencies": {
-    "@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.8"
+    "@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.9"
   }
 }

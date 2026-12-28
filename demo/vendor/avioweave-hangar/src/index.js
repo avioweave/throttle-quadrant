@@ -12,6 +12,8 @@ import { buildWhorl } from './models/whorl/whorl.js';
 import { WHORL_PAINT } from './models/whorl/paint.js';
 import { buildBobbin } from './models/bobbin/bobbin.js';
 import { BOBBIN_PAINT } from './models/bobbin/paint.js';
+import { buildTatting } from './models/tatting/tatting.js';
+import { TATTING_PAINT } from './models/tatting/paint.js';
 
 import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
 export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
@@ -21,7 +23,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.6.8';
+export const VERSION = '0.6.9';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -67,6 +69,16 @@ export const MODELS = {
     paint: BOBBIN_PAINT,
     build: buildBobbin,
   },
+  tatting: {
+    name: 'Tatting',
+    kind: 'trike',
+    aircraftType: null,   // no AvioWeave Liveries type for weight-shift wings yet
+    modes: MODES,
+    variants: ['trike', 'hangglider', 'cart'],
+    description: 'A generic weight-shift ultralight: a one-seat three-wheel trike with a pusher engine under a stiff triangular flexwing; also the same wing as a hang glider with a prone pilot, or the cart alone.',
+    paint: TATTING_PAINT,
+    build: buildTatting,
+  },
 };
 
 /**
@@ -85,7 +97,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle, buildWhorl, buildBobbin };
+export { buildNeedle, buildWhorl, buildBobbin, buildTatting };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -111,4 +123,8 @@ export {
 export { BOBBIN_PAINT, BOBBIN_PRESETS, CANOPY_PATTERNS, UNDERSIDE_PATTERNS, CELLS, canopyPaintAt } from './models/bobbin/paint.js';
 export { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, LIMITS as BOBBIN_LIMITS } from './models/bobbin/state.js';
 export { drawCanopy, BOBBIN_LOD_DISTANCES } from './models/bobbin/bobbin.js';
-export { PHASES, launchPhase, launchPose, LAUNCH } from './common/ultralight/launch.js';   // foot takeoff and landing (0.6.8)
+export { PHASES, launchPhase, launchPose, LAUNCH } from './common/ultralight/launch.js';
+export { TATTING_PAINT, TATTING_PRESETS, SAIL_PATTERNS, sailPaintAt } from './models/tatting/paint.js';
+export { normTattingState, restTatting, stepTatting, wingAngles, VARIANTS as TATTING_VARIANTS, LIMITS as TATTING_LIMITS } from './models/tatting/state.js';
+export { drawSail, TATTING_LOD_DISTANCES } from './models/tatting/tatting.js';
+export { WING as TATTING_WING, wingArea, noseAngle } from './models/tatting/shape.js';   // foot takeoff and landing (0.6.8)
