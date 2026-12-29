@@ -6,7 +6,7 @@ AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based fligh
 is a collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
 
-**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+**See the family together:** [AvioWeave Sim](https://github.com/avioweave/sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://avioweave.github.io/sim/ All AvioWeave libraries: https://github.com/avioweave and https://avioweave.github.io/
 
 This library talks to a USB throttle quadrant straight from a web page: it reads the six levers, the autopilot
 buttons, the rotary selector and knob, the gear lever, the flaps lever, the trim wheel and the seven toggle switches,
@@ -16,7 +16,7 @@ annunciator panel. Plain JavaScript modules (WebHID, with a Gamepad API fallback
 Works with the **Honeycomb Bravo Throttle Quadrant**, USB id `294B:1901`. Not made, endorsed or supported by
 Honeycomb; the name is used only to say which hardware this talks to.
 
-**Live demo:** https://lewismoten.github.io/avioweave-throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
+**Live demo:** https://avioweave.github.io/throttle-quadrant/ (Chrome or Edge; works without a quadrant too)
 
 > Status: 0.2.0, early. Built from published documentation and first tested on a real quadrant (macOS + Chrome):
 > the chooser, every light, every switch, all six levers and their detents, the handle buttons and the autopilot knob
@@ -217,7 +217,7 @@ the BATTERY. Switch 7 stays a plain lamp test.
 
 Quit any simulator and Honeycomb software first, so nothing else drives the lights.
 
-1. Open the [live demo](https://lewismoten.github.io/avioweave-throttle-quadrant/) in Chrome, or serve the repo
+1. Open the [live demo](https://avioweave.github.io/throttle-quadrant/) in Chrome, or serve the repo
    (`python3 -m http.server 8000`) and open `http://localhost:8000/`.
 2. Click **Connect quadrant**. The chooser should list the quadrant; pick it. A card appears, and the log shows
    `quadrant 1 connected (…)` and a line like `quadrant 1: descriptor: 48 buttons, 6 axes (X Y Z Rx Ry Rz, 16 bits
@@ -250,7 +250,7 @@ Quit any simulator and Honeycomb software first, so nothing else drives the ligh
 
 ## Try the demo
 
-Open the [live demo](https://lewismoten.github.io/avioweave-throttle-quadrant/), or serve `index.html` through any
+Open the [live demo](https://avioweave.github.io/throttle-quadrant/), or serve `index.html` through any
 web server (static files, relative paths):
 
 ```sh
@@ -276,7 +276,7 @@ it points) (ALT by 100 ft, VS by 100 fpm, IAS by 1 kt, HDG and CRS by 1 degree, 
 
 Above the 3D view is an **autopilot display**. The quadrant has the autopilot's controls (selector, knob, mode
 buttons whose own lights show the modes) but no digital display, so the page draws one, styled after the
-[AvioWeave Multi Panel](https://github.com/lewismoten/avioweave-multi-panel) demo's display: ALT, VS, HDG, CRS and
+[AvioWeave Multi Panel](https://github.com/avioweave/multi-panel) demo's display: ALT, VS, HDG, CRS and
 IAS in red 7-segment digits, left to right in the order printed beside the selector (top to bottom), with the one
 the selector points at framed in yellow. It is dark until the battery (and so the avionics) is on. Click a number to
 point the selector at it.
@@ -302,14 +302,14 @@ Under the view, the warning lights the pretend airplane has on are listed (the s
 plain-words line saying why. "The airplane, part by part" in the dock is a word list naming every part's state.
 Without WebGL (or with `?flat=1`) the page shows a note and the word list instead.
 
-The airplane is Needle (working name) from the [AvioWeave Hangar](https://github.com/lewismoten/avioweave-hangar)
+The airplane is Needle (working name) from the [AvioWeave Hangar](https://github.com/avioweave/hangar)
 package (MIT, same author), AvioWeave's own 3D models; its flaps and trim tab are part of the model (the tab painted
 orange here). This demo shows its most detailed level. The package is a development dependency
-(`github:lewismoten/avioweave-hangar#v0.1.0`); because the demo has no build step, `npm run sync-hangar` copies the
+(`github:avioweave/hangar#v0.1.0`); because the demo has no build step, `npm run sync-hangar` copies the
 installed package into `demo/vendor/avioweave-hangar/` (with a `VERSION.md`), and `test/hangar-sync.test.mjs` fails
 if that copy differs from the installed package, so the AvioWeave demos stay in step. To update: bump the tag in
 `package.json`, `npm install`, `npm run sync-hangar`, commit. The hangar scene (`demo/scene3d.js`) is adapted from
-the [AvioWeave Switch Panel](https://github.com/lewismoten/avioweave-switch-panel) demo. No text is drawn over
+the [AvioWeave Switch Panel](https://github.com/avioweave/switch-panel) demo. No text is drawn over
 the view, and it keeps one look: the switch panel's default paint (white with red and navy stripes) in a dim hangar. The 3D view uses [three.js](https://threejs.org/) (MIT license, copied unchanged into
 `demo/vendor/three.module.min.js`, release r170, with its license in `demo/vendor/three-LICENSE`). The demo needs no
 build step; the library in `src/` still has no dependencies.
@@ -339,15 +339,15 @@ or the starting position until each control is moved once.
 
 ## Install
 
-The package name is **`@lewismoten/avioweave-throttle-quadrant`**. It is plain ES modules with no build step, so you
+The package name is **`@avioweave/throttle-quadrant`**. It is plain ES modules with no build step, so you
 can also copy the `src/` folder into your project, or install straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install github:lewismoten/avioweave-throttle-quadrant
+npm install github:avioweave/throttle-quadrant
 ```
 
 ```js
-import { ThrottleQuadrants } from '@lewismoten/avioweave-throttle-quadrant';
+import { ThrottleQuadrants } from '@avioweave/throttle-quadrant';
 ```
 
 ## Connect, read the levers, set the lights

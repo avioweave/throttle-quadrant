@@ -1,5 +1,5 @@
 {
-  "name": "@lewismoten/avioweave-throttle-quadrant",
+  "name": "@avioweave/throttle-quadrant",
   "version": "0.2.0",
   "description": "AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based flight simulator peripherals.",
   "type": "module",
@@ -28,13 +28,16 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lewismoten/avioweave-throttle-quadrant.git"
+    "url": "git+https://github.com/avioweave/throttle-quadrant.git"
   },
-  "homepage": "https://lewismoten.github.io/avioweave-throttle-quadrant/",
+  "homepage": "https://avioweave.github.io/throttle-quadrant/",
   "bugs": {
-    "url": "https://github.com/lewismoten/avioweave-throttle-quadrant/issues"
+    "url": "https://github.com/avioweave/throttle-quadrant/issues"
   },
   "devDependencies": {
-    "@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.8.1"
+    "@avioweave/hangar": "github:avioweave/hangar#v0.8.1"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

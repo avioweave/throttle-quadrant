@@ -4,7 +4,7 @@
 // mode buttons, whose own lights show which modes are on) but no digital display. This draws one on the page: the
 // five numbers the autopilot holds, left to right in the selector's printed top-to-bottom order (picture.js
 // MODES_TOP_DOWN), with the one the selector points at framed. Look and digits follow the AvioWeave Multi Panel demo
-// (https://github.com/lewismoten/avioweave-multi-panel, demo/picture.js, MIT, same author): red 7-segment digits on a
+// (https://github.com/avioweave/multi-panel, demo/picture.js, MIT, same author): red 7-segment digits on a
 // black window.
 //
 //   drawDisplay(ctx, { selected: { ALT, VS, IAS, HDG, CRS }, mode: 'HDG' | null, powered: true, goAround: false })
