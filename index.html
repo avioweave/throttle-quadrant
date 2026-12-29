@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="brand/favicon.ico" sizes="any">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <title>AvioWeave Throttle Quadrant demo</title>
 <meta name="description" content="Fly a tiny pretend airplane from a USB throttle quadrant in the browser (WebHID). Works without hardware too.">
 <link rel="stylesheet" href="demo/style.css">
@@ -10,7 +13,7 @@
 </head>
 <body>
 <header>
-  <h1>AvioWeave Throttle Quadrant <small>demo</small></h1>
+  <h1><a href="https://avioweave.github.io/" title="AvioWeave: all the libraries" style="margin-right:.4em;text-decoration:none"><img src="brand/avioweave-icon-rounded.svg" alt="AvioWeave home" width="22" height="22" style="vertical-align:-0.2em;border:0"></a>AvioWeave Throttle Quadrant <small>demo</small></h1>
   <section id="connectBox" hidden>
     <button type="button" id="connect" title="Pick the quadrant in the browser's window. The lights and the seven switches need this (WebHID).">Connect quadrant</button>
     <button type="button" id="forgetAll" title="Disconnect every quadrant and make the browser forget them">Forget all</button>
