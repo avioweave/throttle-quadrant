@@ -6,6 +6,8 @@ AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based fligh
 is a collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
 
+**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+
 This library talks to a USB throttle quadrant straight from a web page: it reads the six levers, the autopilot
 buttons, the rotary selector and knob, the gear lever, the flaps lever, the trim wheel and the seven toggle switches,
 and it sets the eight autopilot button lights, the three gear lights and the fourteen warning lights of the
