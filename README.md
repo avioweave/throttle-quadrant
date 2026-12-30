@@ -2,6 +2,9 @@
 
 # AvioWeave Throttle Quadrant
 
+<img src="icon.svg" width="72" height="72" alt="icon" align="right">
+
+
 ![AvioWeave Throttle Quadrant: From browser to cockpit](docs/social-preview-640.jpg)
 
 AvioWeave Throttle Quadrant. Part of the AvioWeave family of browser-based flight simulator peripherals. AvioWeave
